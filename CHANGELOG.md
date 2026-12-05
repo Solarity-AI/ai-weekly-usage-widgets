@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Changed (Windows):** the top strip is now version 4: the CI pill sits at its left edge and stretches to fill the free space, while the usage pills keep their own size on the right.
+
 **Added (Windows):** a pinned hover card now closes when you click anywhere outside the pills and the card, as the Machines widget's does.
 
 **Fixed (Windows):** a screenshot also no longer hides the top strip, which took every pill on it away for 1–2 s (the strip is now version 3).
