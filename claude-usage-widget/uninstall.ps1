@@ -3,7 +3,8 @@
     Removes the Claude Usage Widget from this PC (Windows PowerShell 5.1, no admin).
 
 .DESCRIPTION
-    Removes the "Claude Usage Widget watchdog" scheduled task, stops only the Claude widget, removes its
+    Removes the "Claude Usage Widget watchdog" scheduled task and the daily "Claude usage widget release update"
+    task (with its folder in %LOCALAPPDATA%\Solarity\widget-updates), stops only the Claude widget, removes its
     "Claude Usage Widget.lnk" Startup shortcut and Start menu entry, and deletes %LOCALAPPDATA%\ClaudeUsageWidget
     (scripts, settings, history, cache, logs). -KeepData keeps settings and history and removes only the scripts.
     Your Claude sign-in and the source folder are never touched.
@@ -93,6 +94,28 @@ try {
     if (Get-ScheduledTask -TaskName $WatchdogTask -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $WatchdogTask -Confirm:$false -ErrorAction Stop; Say '  OK   Removed the watchdog task' }
     else { Say '  OK   No watchdog task' }
 } catch { Say "  NOTE Could not remove the task $WatchdogTask : $($_.Exception.Message)" }
+
+function Unregister-ReleaseUpdate {
+    # Removes the daily release check (task "<Widget> release update" and its folder). The install folder may have no
+    # updater: use the copy the installer left in %LOCALAPPDATA%\Solarity\widget-updates\<widget>\, else delete the
+    # task by name. A failure is a note, never a failed uninstall.
+    param([string]$Widget)
+    $homeDir = $env:SOLARITY_WIDGET_UPDATE_HOME   # tests use a scratch folder
+    if (-not $homeDir) { $homeDir = Join-Path $env:LOCALAPPDATA 'Solarity\widget-updates' }
+    $slug = ($Widget.ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    $updater = Join-Path $homeDir "$slug\widget-release-update.ps1"
+    $ErrorActionPreference = 'Continue'   # messages on stderr must not stop the uninstaller
+    try {
+        if (Test-Path -LiteralPath $updater -PathType Leaf) {
+            $null = & $PsExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $updater -Unregister -Widget $Widget 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "the updater exited with $LASTEXITCODE" }
+        } elseif ($env:SOLARITY_WIDGET_UPDATE_NO_TASK -ne '1') {
+            $null = & schtasks.exe /Delete /TN "$Widget release update" /F 2>&1   # fails harmlessly when there is no task
+        }
+        Say '  OK   Removed the daily release check'
+    } catch { Say "  NOTE Could not remove the daily release check ($Widget release update): $($_.Exception.Message)" }
+}
+Unregister-ReleaseUpdate 'Claude usage widget'
 
 function Stop-ProcessTree {
     # Stops a process and every descendant: a refresh in flight has a collector child (and maybe the official CLI)

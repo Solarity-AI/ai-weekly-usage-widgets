@@ -74,6 +74,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\antigravity-usage-widget\i
 
 Each installer copies the widget to `%LOCALAPPDATA%\ClaudeUsageWidget` (or `CodexUsageWidget`, `AntigravityUsageWidget`). It adds a Startup shortcut, a Start menu entry and a per-user watchdog task (every 5 minutes it restarts the widget if it stopped or hung, but never after *Exit* or with *Start with Windows* off), starts the widget, and checks that live data arrives. Running it again updates the widget in place and keeps your settings. An update keeps the installed version until the new one has started: if the update fails part-way, or the new widget does not stay running, the previous version is put back and restarted. `-ExecutionPolicy Bypass` applies to that one command only; it changes no system setting.
 
+**Updates:** the installer adds a daily 00:00 check, the per-user task "Claude usage widget release update" (or "Codex …", "Antigravity …"). It installs a new release when there is one, after checking it against `SHA256SUMS.txt`, and keeps your settings. If the PC is off at 00:00, it runs at the next sign-in or wake. Its log is `%LOCALAPPDATA%\Solarity\widget-updates\claude-usage-widget\update.log`. Turn it off with the command below (running the installer again turns it back on):
+
+```powershell
+schtasks /Delete /TN "Claude usage widget release update" /F
+```
+
 ## Uninstall
 
 Right-click a pill → **Uninstall…**, or run:
@@ -82,7 +88,7 @@ Right-click a pill → **Uninstall…**, or run:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\claude-usage-widget\uninstall.ps1
 ```
 
-This stops that widget and removes its watchdog task, folder, Startup shortcut and Start menu entry. Add `-KeepData` to keep settings and history. Your Claude, Codex or Antigravity sign-in is never touched.
+This stops that widget and removes its watchdog task, daily release check, folder, Startup shortcut and Start menu entry. Add `-KeepData` to keep settings and history. Your Claude, Codex or Antigravity sign-in is never touched.
 
 ## GNOME top bar (Linux)
 
@@ -141,10 +147,10 @@ The three widgets share one codebase. `claude-usage-widget\` is the source. In `
 
 | Command | What it does |
 |---|---|
-| `powershell -NoProfile -ExecutionPolicy Bypass -File tools\sync.ps1` | Regenerates the Codex and Antigravity widgets, installers, uninstallers and watchdogs from the Claude ones; checks that every script parses and has a UTF-8 BOM |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tools\sync.ps1` | Regenerates the Codex and Antigravity widgets, installers, uninstallers and watchdogs from the Claude ones, and copies the release updater `shared\widget-release-update.ps1` into each widget folder; checks that every script parses and has a UTF-8 BOM |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1` | Builds the release zips and checksums in `dist\`; checks that the version matches `CHANGELOG.md` |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1` | What CI runs: `tests\run-tests.ps1`, then `tools\lint.ps1` (lint is skipped with a warning when PSScriptAnalyzer is missing locally) |
-| `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1` | The tests alone: `sync.ps1 -Check`, the version and packaging check, then the 3 test suites (simulated: fake sign-ins, CLIs and a fake local Antigravity server, no network) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1` | The tests alone: `sync.ps1 -Check`, the version and packaging check, the release updater test (`tests\widget-release-update-test.ps1`), then the 3 test suites (simulated: fake sign-ins, CLIs and a fake local Antigravity server, no network) |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 -Suite Claude` | The same shared checks, then only the Claude suite (`-Suite Codex` or `-Suite Antigravity` for the others) |
 | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File claude-usage-widget\claude-usage-widget.ps1 --render <folder> [--monitor <W>x<H>] [--work-area <W>x<H>] [--scales <n>,<n>]` | PNG renders of the pill (100%, 150%, 200%) and the card (125%, or each of `--scales`) for fixture readings in both themes, the card sized for a monitor of W x H DIP (default 1536x960) with a work area of W x H DIP (default 1536x872), plus `render.txt` and `card-sizes.txt` (each card's size and whether it was clipped); draws nothing on screen and writes nothing to the widget's folder |
 | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File claude-usage-widget\claude-usage-widget.ps1 --probe [<file.json>]` | Runs the collector once with `-Diagnostics` and reports the settings file, exit code, time, reading and `diag:`/`warn:` lines as JSON (stdout without a file); exit 0 for a fresh reading, 5 otherwise |

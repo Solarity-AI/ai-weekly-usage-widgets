@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-    Runs every check: generated files up to date, then the Claude, Codex and Antigravity test suites.
+    Runs every check: generated files up to date, packaging, the release updater, then the Claude, Codex and
+    Antigravity test suites.
 .DESCRIPTION
     Simulated tests only: fake sign-in folders with placeholder values, fake CLIs, a fake Antigravity language server
     on 127.0.0.1, no other network, nothing installed.
@@ -35,6 +36,17 @@ $z = [IO.Compression.ZipFile]::OpenRead((Join-Path $root 'dist\ai-usage-taskbar-
 try { $rd = New-Object IO.StreamReader($z.GetEntry('README.md').Open()); $zr = $rd.ReadToEnd(); $rd.Dispose() } finally { $z.Dispose() }
 $rel = @([regex]::Matches($zr, '(?:src|href)="([^"]+)"|\]\(([^)\s]+)\)') | ForEach-Object { if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Groups[2].Value } } | Where-Object { $_ -notmatch '^(?:https?:|mailto:|#)' })
 if ($rel.Count -gt 0) { Write-Host "FAIL zip README has relative links: $($rel -join ', ')"; $fail++ } else { Write-Host 'Zip README links OK (all absolute)' }
+# Every widget zip ships the release updater next to its installer (install.ps1 runs its -Register).
+$noUpdater = @(Get-ChildItem -LiteralPath (Join-Path $root 'dist') -Filter '*.zip' | ForEach-Object {
+    $z = [IO.Compression.ZipFile]::OpenRead($_.FullName)
+    try { $names = @($z.Entries | ForEach-Object { $_.FullName }) } finally { $z.Dispose() }
+    foreach ($inst in @($names | Where-Object { $_ -like '*/install.ps1' })) { if ($names -notcontains ($inst -replace 'install\.ps1$', 'widget-release-update.ps1')) { "$($_.Name): $inst" } } })
+if ($noUpdater.Count -gt 0) { Write-Host "FAIL zip without widget-release-update.ps1 next to: $($noUpdater -join ', ')"; $fail++ } else { Write-Host 'Zips ship the release updater next to each installer' }
+# The release updater (shared\widget-release-update.ps1, the same in every Solarity widget repo): a fake release on disk,
+# no network, no Task Scheduler change.
+$out = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'widget-release-update-test.ps1') -Script (Join-Path $root 'shared\widget-release-update.ps1') 2>&1 | Out-String -Width 250
+if ($LASTEXITCODE -ne 0) { ($out -split "`r?`n") | Where-Object { $_ -match '^FAIL\s' } | ForEach-Object { Write-Host $_.TrimEnd() }; Write-Host 'FAIL release updater test (tests\widget-release-update-test.ps1)'; $fail++ }
+else { Write-Host ('Release updater OK ({0} checks)' -f ([regex]::Matches($out, '(?m)^PASS ')).Count) }
 
 $suites = @(
     @{ name = 'Claude'; file = 'test-claude.ps1'; dir = 'claude-usage-widget' },
