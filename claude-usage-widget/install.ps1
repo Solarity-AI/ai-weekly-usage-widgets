@@ -12,6 +12,10 @@
     then restarts only the Claude widget. Saved placement (settings.json), history and the usage cache are
     kept. Files that are already identical are not rewritten.
 
+    Release updates: after a good install, widget-release-update.ps1 (next to this script) adds the per-user task
+    "Claude usage widget release update", which every day at 00:00 installs a newer GitHub release. If it cannot
+    be added, the install still succeeds with a note. uninstall.ps1 removes it.
+
     Rollback: the installed files are kept as <name>.old until the new widget has started. If an update fails
     part-way, or the new widget does not stay running, the previous version is put back and restarted.
 
@@ -232,6 +236,22 @@ namespace ClaudeInstall { public static class Win {
     return @($owners | Where-Object { $ProcessIds -contains [int]$_ }).Count -gt 0
 }
 
+function Register-ReleaseUpdate {
+    # The daily 00:00 check that installs a newer GitHub release (widget-release-update.ps1, the same file in every
+    # Solarity widget repo). Called only after a good install; a failure is a note, never a failed install.
+    $updater = Join-Path $SourceDir 'widget-release-update.ps1'
+    if (-not (Test-Path -LiteralPath $updater -PathType Leaf)) { Write-Note 'Daily release check not turned on: widget-release-update.ps1 is missing next to install.ps1.'; return }
+    $ErrorActionPreference = 'Continue'   # the updater's messages on stderr must not stop the installer
+    try {
+        $out = @(& $PsExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $updater -Register -Widget 'Claude usage widget' `
+            -Repo 'Solarity-AI/ai-weekly-usage-widgets' -Asset 'claude-usage-widget.zip' -Installer 'claude-usage-widget\install.ps1' -SourceDir $SourceDir 2>&1)
+        $code = $LASTEXITCODE
+    } catch { $out = @($_.Exception.Message); $code = 1 }
+    if ($code -eq 0) { Write-Ok 'Daily release check at 00:00 is on (task "Claude usage widget release update")'; return }
+    $why = (@($out | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) | Select-Object -Last 2) -join ' '
+    Write-Note ('Daily release check not turned on (exit {0}): {1}' -f $code, $why)
+}
+
 if (-not $TaskLog -and (Test-AppDataRedirected)) {
     Write-Host ''
     Write-Host 'This shell runs in an app sandbox that redirects %LOCALAPPDATA%; files written from here would be' -ForegroundColor Yellow
@@ -414,6 +434,9 @@ else {
         else { Write-Note ('Installed, usage data unavailable: {0}' -f $msg) }
     }
 }
+
+# The install worked: turn on the daily release check (outside an app sandbox: this run is the real one).
+Register-ReleaseUpdate
 
 Write-Host ''
 Write-Host 'Done.' -ForegroundColor Green

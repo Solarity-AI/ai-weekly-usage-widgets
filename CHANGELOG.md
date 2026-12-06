@@ -4,6 +4,12 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.10.0 (2026-12-05)
+
+**Added (Windows):** each installer now turns on a daily release check. At 00:00 (or at the next sign-in or wake), the per-user task "Claude usage widget release update" (Codex, Antigravity: the same with their name) installs the newest GitHub release when it is newer than the installed one. It checks the zip against `SHA256SUMS.txt` first and never installs an older version. The uninstaller removes the task. The updater is `widget-release-update.ps1`, the same file in every Solarity widget repo.
+
+**Changed (Windows):** the `Install … widget.cmd` launchers now exit with the installer's real result (0 = installed). A double-click still waits for a key press.
+
 **Changed (Windows):** the top strip is now version 4: the CI pill sits at its left edge and stretches to fill the free space, while the usage pills keep their own size on the right.
 
 **Added (Windows):** a pinned hover card now closes when you click anywhere outside the pills and the card, as the Machines widget's does.

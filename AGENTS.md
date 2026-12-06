@@ -16,7 +16,8 @@ Run them from the repo root exactly as written: forward slashes work in Git Bash
   `Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser` once; without it lint is skipped with a
   warning locally (never in CI).
 - `powershell -NoProfile -ExecutionPolicy Bypass -File tests/run-tests.ps1 -Suite Claude` (or `-Suite Codex`, `-Suite Antigravity`;
-  no `-Suite` runs all 3): `tools/sync.ps1 -Check`, link checks, the version and packaging check, then the simulated test
+  no `-Suite` runs all 3): `tools/sync.ps1 -Check`, link checks, the version and packaging check, the release updater
+  test, then the simulated test
   suites (fake sign-ins and CLIs, a fake local Antigravity server, no network). Exit an installed widget before running it.
 - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/sync.ps1`: regenerates the Codex and Antigravity copies
   from the Claude files and checks every script parses and has a BOM; add `-Check` to change nothing and only report.
@@ -48,6 +49,10 @@ with the `powershell -NoProfile -ExecutionPolicy Bypass -File` prefix above):
 - `shared/WidgetStrip.cs` is embedded in `claude-usage-widget.ps1` between `# >>> WidgetStrip.cs` and
   `# <<< WidgetStrip.cs` by `tools/sync.ps1`: edit the `.cs` file, never that block. It is the same file as in
   the other Solarity taskbar widgets; change all copies together.
+- `shared/widget-release-update.ps1` is the daily release updater, the same file in every Solarity widget repo:
+  `tools/sync.ps1` copies it byte for byte into each widget folder, `install.ps1` runs its `-Register` after a good
+  install and `uninstall.ps1` its `-Unregister`. Its test is `tests/widget-release-update-test.ps1` (run by
+  `tests/run-tests.ps1`). Both stay pure ASCII without a BOM; change them in every repo together.
 - Tests: each is `Check '<name>' (<condition>) '<detail>'`. Collector tests run `claude-usage.ps1` as a process
   against a fake sign-in folder. Widget functions are loaded by name from the widget's syntax tree: add a new
   function's name to the `$want` list in `tests/test-claude.ps1` before calling it there.

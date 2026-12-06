@@ -4,5 +4,8 @@ rem Double-click this file in the unzipped folder. Running it again updates the 
 rem Antigravity must be open for the widget to read its limits.
 title Antigravity usage widget installer
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0antigravity-usage-widget\install.ps1"
+set "rc=%errorlevel%"
 echo.
 pause
+rem Scripts get the installer's real result (0 = installed); pause alone would hide a failed install.
+exit /b %rc%
