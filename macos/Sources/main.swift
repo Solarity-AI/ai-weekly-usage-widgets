@@ -105,7 +105,16 @@ func selfTest() -> Int32 {
     }
     check("2-minute readings thinned to 5-minute samples (\(hist.count))", hist.count >= 30 && hist.count <= 40)
     check("history gives a recent rate", paceInfo(hw, samples: hist, now: now).map { $0.rate != nil && abs($0.rate! - 3) < 0.5 } == true)
-    check("older readings never added", addSample(hist, t: now.timeIntervalSince1970 - 99999, window: hw).count == hist.count)
+    check("older readings never added", addSample(hist, t: hist.last!.t - 200, window: hw).count == hist.count)
+    // Same rule as Windows (#91): after the clock ran a day ahead, new 5-minute samples are kept again.
+    var ahead = addSample([], t: now.timeIntervalSince1970 + 86400, window: hw)
+    var kept = 0
+    for i in 0..<12 {
+        let t = now.timeIntervalSince1970 + Double(i) * 300
+        ahead = addSample(ahead, t: t, window: hw)
+        if ahead.last?.t == t { kept += 1 }
+    }
+    check("#91: after a clock ran a day ahead, new 5-minute samples are kept (\(ahead.count))", kept == 12 && ahead.count == 12)
 
     check("span 2d 3h", formatSpan(hours: 51) == "2d 3h")
     check("span 45m", formatSpan(hours: 0.75) == "45m")

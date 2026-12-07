@@ -252,6 +252,7 @@ func retryAfterSeconds(_ v: String?) -> Double? {
 func fetchUsage(auth: AuthContext, url: URL = usageURL) -> Result<Reading, UsageError> {
     let cfg = URLSessionConfiguration.ephemeral
     cfg.timeoutIntervalForRequest = 12
+    cfg.timeoutIntervalForResource = 30   // the request timeout only limits idle gaps; this caps the whole fetch
     cfg.urlCache = nil
     let session = URLSession(configuration: cfg, delegate: NoRedirect(), delegateQueue: nil)
     defer { session.finishTasksAndInvalidate() }
@@ -266,8 +267,10 @@ func fetchUsage(auth: AuthContext, url: URL = usageURL) -> Result<Reading, Usage
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         let sem = DispatchSemaphore(value: 0)
         var body: Data?, resp: HTTPURLResponse?, err: Error?
-        session.dataTask(with: req) { d, r, e in body = d; resp = r as? HTTPURLResponse; err = e; sem.signal() }.resume()
-        sem.wait()
+        let task = session.dataTask(with: req) { d, r, e in body = d; resp = r as? HTTPURLResponse; err = e; sem.signal() }
+        task.resume()
+        // Never wait forever: a fetch that never calls back would leave every later refresh stuck as busy.
+        if sem.wait(timeout: .now() + 35) == .timedOut { task.cancel(); last = .network; continue }
         if let e = err as? URLError {
             if [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(e.code) { return .failure(.offline) }
             last = .network
@@ -370,6 +373,9 @@ func paceInfo(_ w: LimitWindow?, samples: [Sample], now: Date = Date()) -> Pace?
 /// Same rule as Add-WindowSample in claude-usage-widget.ps1.
 func addSample(_ list: [Sample], t: Double, window w: LimitWindow) -> [Sample] {
     guard let reset = w.resetsAt?.timeIntervalSince1970 else { return list }
+    // Rows dated after this reading come from a clock that ran ahead; left in place they would block every new sample.
+    var list = list
+    while let last = list.last, last.t > t + 300 { list.removeLast() }
     if let last = list.last {
         if t <= last.t { return list }
         if abs(last.r - reset) <= 3600 && t - last.t < 300 { return list }
@@ -493,8 +499,11 @@ func loadJSON<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
 
 func saveJSON<T: Encodable>(_ value: T, _ name: String) {
     let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
-    guard let d = try? enc.encode(value) else { return }
-    try? d.write(to: dataDir.appendingPathComponent(name), options: .atomic)
+    do {
+        try enc.encode(value).write(to: dataDir.appendingPathComponent(name), options: .atomic)
+    } catch {
+        log("could not save \(name): \(error.localizedDescription)")
+    }
 }
 
 func log(_ line: String) {

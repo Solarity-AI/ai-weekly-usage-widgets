@@ -196,7 +196,7 @@ $want = 'ConvertTo-UtcTime', 'ConvertTo-Unix', 'Get-Left', 'Format-Percent', 'Ge
     'Get-PaceInfo', 'Get-PaceView', 'Write-AtomicText', 'Get-PillFitHeight', 'New-History', 'Read-History', 'Add-HistorySample', 'ConvertTo-HistoryJson', 'Get-ClearX', 'Write-Log',
     'Format-Number', 'Format-Share', 'Test-Snoozed', 'Get-SnoozeUntil', 'Format-SnoozeEnd', 'Find-SignInCli', 'Find-BundledClaudeCli', 'Get-SameWindowSamples', 'Get-DailyBudget', 'Get-ChartGeometry', 'Get-Trend', 'Get-AlertsDue', 'ConvertTo-Settings', 'Add-WindowSample', 'Get-SpendValue', 'Format-DayTime', 'Format-ResetLine', 'Format-UsedShare', 'Get-PaceSummary', 'Get-WindowLabel', 'Invoke-Alerts', 'Get-BindingLimit',
     'Read-JsonFile', 'Write-FlushedText', 'Save-CorruptCopy', 'Test-InBackoff', 'Test-CollectorBusy', 'Read-AlertsSent', 'Test-AlertSent', 'Get-ClampedPosition', 'Format-AlertAt', 'Get-IdleSessionSummary',
-    'Format-ResetWhen', 'Get-CardLayout', 'Get-ContrastRatio', 'Get-AccentText', 'Get-LimitRowModel', 'Get-HeaderTint'
+    'Format-ResetWhen', 'Get-CardLayout', 'Get-ContrastRatio', 'Get-AccentText', 'Get-LimitRowModel', 'Get-HeaderTint', 'Format-Age', 'Format-Credits'
 $script:AppDir = $Root; $script:LogPath = Join-Path $Root 'widget.log'; $script:HistoryDays = 15; $script:AnchorGapPx = 8; $script:Inv = [Globalization.CultureInfo]::InvariantCulture
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $want -contains $n.Name }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
 foreach ($a2 in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -in '$script:PillXaml', '$script:CardXaml', '$script:Thresholds' }, $true)) { . ([scriptblock]::Create($a2.Extent.Text)) }
@@ -205,6 +205,26 @@ foreach ($nm in 'PillXaml', 'CardXaml') {
     $xml = (Get-Variable -Scope Script -Name $nm).Value
     try { $d0 = New-Object Xml.XmlDocument; $d0.LoadXml($xml); $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader ([xml]$xml))); Check "$nm XML + WPF load" ($w.Title -like 'Usage*') $w.Title } catch { Check "$nm XML + WPF load" $false $_.Exception.Message }
 }
+# A write that fails part way (a full disk) must not leave its temp file behind: New-Object is stood in for by a
+# stream that creates the file and then throws on Write.
+$ft = Join-Path $Root 'fail.json.1.tmp'
+function New-Object { if ([string]$args[0] -ne 'IO.FileStream') { return Microsoft.PowerShell.Utility\New-Object @args }; [void][IO.File]::Create($ft).Dispose(); $s = [pscustomobject]@{}; $s | Add-Member ScriptMethod Write { throw 'disk full' }; $s | Add-Member ScriptMethod Flush { }; $s | Add-Member ScriptMethod Dispose { }; $s }
+$threw = $false; try { Write-FlushedText $ft 'x' } catch { $threw = $true }
+Remove-Item function:New-Object
+Check 'Write-FlushedText: a failed write throws and deletes its temp file' ($threw -and -not (Test-Path -LiteralPath $ft)) "threw=$threw exists=$(Test-Path -LiteralPath $ft)"
+# Format-Age: the card's "(5m ago)" after the source line
+$n0 = '2026-11-12T12:00:00Z'
+$ages = @((Format-Age '2026-11-12T11:59:30Z' $n0), (Format-Age '2026-11-12T11:55:00Z' $n0), (Format-Age '2026-11-12T09:57:00Z' $n0), (Format-Age '2026-11-09T11:00:00Z' $n0), (Format-Age $null $n0))
+Check 'Format-Age: just now, minutes, hours and minutes, days, unknown' (($ages -join '|') -eq 'just now|5m ago|2h 3m ago|3d ago|unknown time') ($ages -join '|')
+# Format-Credits: whole balances without decimals, others with 2, in the user's number format
+$c0 = [Threading.Thread]::CurrentThread.CurrentCulture
+try {
+    [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('en-US')
+    $cr = @((Format-Credits 5), (Format-Credits 5.004), (Format-Credits 12.5), (Format-Credits 62500))
+    [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('de-DE')
+    $cr += Format-Credits 12.5
+} finally { [Threading.Thread]::CurrentThread.CurrentCulture = $c0 }
+Check 'Format-Credits: 5, 5, 12.50, 62,500, de-DE 12,50, null for none' (($cr -join '|') -eq '5|5|12.50|62,500|12,50' -and $null -eq (Format-Credits $null)) ($cr -join '|')
 # Regression: settings saved twice must persist the second value (File.Replace / $null bug)
 $sf = Join-Path $Root 'settings.json'
 Write-AtomicText $sf '{"x":1}'; Write-AtomicText $sf '{"x":2}'; Write-AtomicText $sf '{"x":3}'

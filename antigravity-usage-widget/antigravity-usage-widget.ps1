@@ -885,7 +885,9 @@ function Write-FlushedText {
     param([string]$Path, [string]$Text)
     $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($Text)
     $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
-    try { $fs.Write($bytes, 0, $bytes.Length); $fs.Flush($true) } finally { $fs.Dispose() }
+    # A write that fails part way (a full disk) deletes its temp file, so no half-written .tmp file is left behind.
+    $ok = $false
+    try { $fs.Write($bytes, 0, $bytes.Length); $fs.Flush($true); $ok = $true } finally { $fs.Dispose(); if (-not $ok) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue } }
 }
 
 function Save-CorruptCopy {
