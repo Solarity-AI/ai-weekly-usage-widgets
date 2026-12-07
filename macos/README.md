@@ -25,7 +25,7 @@ git clone https://github.com/Solarity-AI/ai-weekly-usage-widgets.git
 ```
 
 ```bash
-cd ai-usage-taskbar-widgets
+cd ai-weekly-usage-widgets
 ```
 
 ```bash
@@ -43,7 +43,7 @@ The first reading may make macOS ask whether `security` may read `Claude Code-cr
 
 ## Update
 
-From the `ai-usage-taskbar-widgets` folder:
+From the `ai-weekly-usage-widgets` folder:
 
 ```bash
 git pull

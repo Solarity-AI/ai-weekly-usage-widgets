@@ -2,7 +2,7 @@
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/Solarity-AI/ai-weekly-usage-widgets/ci.yml?branch=main&label=tests)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Solarity-AI/ai-weekly-usage-widgets?label=release)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)
-[![Website](https://img.shields.io/website?url=https%3A%2F%2Fsolarity-ai.github.io%2Fai-usage-taskbar-widgets%2F&label=website)](https://solarity-ai.github.io/ai-weekly-usage-widgets/)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fsolarity-ai.github.io%2Fai-weekly-usage-widgets%2F&label=website)](https://solarity-ai.github.io/ai-weekly-usage-widgets/)
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#requirements)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-555555)](macos/README.md)
 [![GNOME 42-49](https://img.shields.io/badge/GNOME-42--49-4A86CF)](#gnome-top-bar-linux)
