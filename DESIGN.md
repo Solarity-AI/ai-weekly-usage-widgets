@@ -15,12 +15,13 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
 
 ## Layout (Windows details card)
 
-- **Size:** exactly 80% × 80% of the screen: the card body is round(0.8 × the width) by round(0.8 × the height) of
-  the full monitor the pill is on (rcMonitor, physical pixels, half away from zero), with no minimum, never larger
-  than the work area minus 16 DIP each side (80% never reaches it). The size is fixed: it does not shrink for short
-  content or grow past it (1229 × 768 DIP on a 1536 × 960 monitor, 2048 × 1152 on 2560 × 1440). Sized again on every
-  show and when the card moves to a monitor with another scale (`Get-CardLayout`). Its left and top edges are kept
-  inside the work area.
+- **Size:** the whole screen above the taskbar: the card body is the work area of the monitor the pill is on (rcWork,
+  physical pixels), so the taskbar and the pill stay visible for the click that closes it. Everything inside it is
+  drawn 1.1× larger (a `LayoutTransform`; `Get-CardLayout` gives the width and height in zoomed DIP), so the text, rows
+  and spacing read easily. The size is fixed: it does not shrink for short content or grow past it (1536 × 872 DIP on
+  a 1536 × 960 monitor, 2560 × 1352 on 2560 × 1440). The column breakpoints below are in zoomed DIP. Sized again on every
+  show and when the card moves to a monitor with another scale (`Get-CardLayout`). Its body is kept on the work area;
+  its shadow margin may lie outside it.
 - **Columns:** from 760 DIP wide, 2 columns 28 DIP apart: left the share used, status, the 2 pace boxes (side by side
   when the column is at least 760 DIP wide, so each box fits its label and status uncut; else one above the other) and
   the pace breakdown; right the limit rows and the burn-up chart. Narrower: 1 column, the pace breakdown only with

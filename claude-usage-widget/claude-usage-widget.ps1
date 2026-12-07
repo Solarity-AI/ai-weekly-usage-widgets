@@ -318,25 +318,25 @@ function Format-ResetLine {
 }
 
 function Get-CardLayout {
-    # The hover card's fixed size from the monitor the pill is on, in physical pixels: exactly 80% of the full
-    # monitor's width and 80% of its height (round half away from zero), never more than the work area (the monitor
-    # less the taskbar and the top strip) minus 16 DIP each side, which 80% never reaches on a normal screen. Scale
-    # turns the pixels into DIP. 2 columns from 760 DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's
+    # The hover card's fixed size from the monitor the pill is on, in physical pixels: all of the work area (the
+    # monitor less the taskbar and the top strip), wide and tall, so the taskbar and the pill stay visible for the
+    # click that closes it. Scale turns the pixels into DIP; zoom (1.1) draws the card that much larger, so width and
+    # height are in zoomed DIP (the work area's DIP / zoom) and the text, rows and spacing read easily on the full
+    # screen. MonW and MonH no longer change it. 2 columns from 760 zoomed DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's
     # padding (22 each side) and border (1 each side) come off, and 2 columns are 28 DIP apart. Limit rows sit 2 to
     # a line when a column is at least 640 DIP wide; the 2 pace boxes sit side by side when their column is at least
     # 760 DIP wide (each box then fits its longest label and status uncut), else one above the other. In 2 columns
     # the pace breakdown fills the left column under the pace boxes.
     param([double]$MonW, [double]$MonH, [double]$WorkW, [double]$WorkH, [double]$Scale = 1.0)
     if ($Scale -le 0) { $Scale = 1.0 }
-    $edge = [Math]::Round(32.0 * $Scale)
-    $wpx = [Math]::Min([Math]::Round($MonW * 0.8, [MidpointRounding]::AwayFromZero), [Math]::Max(0.0, $WorkW - $edge))
-    $hpx = [Math]::Min([Math]::Round($MonH * 0.8, [MidpointRounding]::AwayFromZero), [Math]::Max(0.0, $WorkH - $edge))
-    $w = $wpx / $Scale; $h = $hpx / $Scale
+    $zoom = 1.1
+    $wpx = [Math]::Max(0.0, $WorkW); $hpx = [Math]::Max(0.0, $WorkH)
+    $w = $wpx / $Scale / $zoom; $h = $hpx / $Scale / $zoom
     $cols = $(if ($w -ge 760) { 2 } else { 1 })
     $inner = $w - 46.0
     $colW = $(if ($cols -eq 2) { [Math]::Floor(($inner - 28.0) / 2.0) } else { $inner })
     return [pscustomobject]@{
-        width = $w; height = $h; columns = $cols; column_width = $colW
+        width = $w; height = $h; zoom = $zoom; columns = $cols; column_width = $colW
         row_columns = $(if ($colW -ge 640) { 2 } else { 1 })
         pace_stacked = ($colW -lt 760); pace_details = ($cols -eq 2)
         chart_width = $colW; chart_height = $(if ($colW -ge 560) { 170.0 } else { 130.0 }); chart_min_height = 90.0
@@ -3149,8 +3149,12 @@ function Set-CardLayout {
     param($Layout, $Window = $null)
     $script:CardLayout = $Layout
     $ui = $script:UI
-    if ($null -ne $Window) { $Window.Width = $Layout.width + 28; $Window.MaxHeight = $Layout.height + 28 }
+    if ($null -ne $Window) { $Window.Width = $Layout.width * $Layout.zoom + 28; $Window.MaxHeight = $Layout.height * $Layout.zoom + 28 }
     $ui.Card.Height = $Layout.height; $ui.Card.MaxHeight = $Layout.height
+    # The card's zoom: everything inside its 14 DIP shadow margin is drawn zoom times larger.
+    if ($null -eq $ui.Card.LayoutTransform -or $ui.Card.LayoutTransform.ScaleX -ne $Layout.zoom) {
+        $zt = New-Object Windows.Media.ScaleTransform($Layout.zoom, $Layout.zoom); $zt.Freeze(); $ui.Card.LayoutTransform = $zt
+    }
     $two = ($Layout.columns -eq 2)
     $ui.ColGap.Width = New-Object Windows.GridLength($(if ($two) { 28 } else { 0 }))
     $ui.ColRight.Width = $(if ($two) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength(0) })
@@ -3579,7 +3583,7 @@ function Hide-PaceOverflow {
 }
 
 function Set-CardFit {
-    # Fits the content to the card's fixed height (80% of the monitor). Too tall: the pace breakdown (detail text, its
+    # Fits the content to the card's fixed height (the work area's, in zoomed DIP). Too tall: the pace breakdown (detail text, its
     # last lines first: Hide-PaceOverflow) goes first, then the chart gets shorter (to 90 DIP at least), then the chart goes, so the verdicts and every
     # limit row always show in full. In 2 columns the breakdown goes first only when its own (left) column is the
     # taller one: when the chart's column overflows, a shorter chart fits it and the breakdown stays. Too short: the
@@ -3642,8 +3646,8 @@ function Get-CardNeededHeight {
 }
 
 function Update-CardSize {
-    # Sizes the card for the monitor the pill is on: 80% x 80% of the full monitor, within its work area (physical
-    # pixels, turned into DIP at that monitor's scale).
+    # Sizes the card for the monitor the pill is on: all of its work area (physical pixels, turned into DIP at that
+    # monitor's scale, then into zoomed DIP).
     param($P)
     if ($null -eq $P -or $null -eq $script:CardHwnd) { return }
     $pr = Get-WinRect $P.Hwnd
@@ -3686,8 +3690,9 @@ function Set-CardPosition {
     $above = (($pr.Top + $pr.Bottom) / 2) -gt (($mon.Top + $mon.Bottom) / 2)
     $gap = [int][Math]::Round(5 * $scale)
     $y = $(if ($above) { $pr.Top - $ch + $m - $gap } else { $pr.Bottom - $m + $gap })
-    $x = [Math]::Max($mon.Left, [Math]::Min($x, $mon.Right - $cw))
-    $y = [Math]::Max($mon.Top, [Math]::Min($y, $mon.Bottom - $ch))
+    # The card's body (inside the shadow margin) stays on the work area; it fills it, so the margin lies outside.
+    $x = [Math]::Max($mon.Left - $m, [Math]::Min($x, $mon.Right - $cw + $m))
+    $y = [Math]::Max($mon.Top - $m, [Math]::Min($y, $mon.Bottom - $ch + $m))
     Move-WindowPx $script:CardHwnd $x $y
 }
 
@@ -4006,8 +4011,8 @@ function Invoke-Render {
         $cardRoot = $card.Content
         $card.Content = $null
         $cardHost = New-Object Windows.Controls.Grid
-        $cardHost.Width = $lay.width + 28                                  # the card plus its shadow margin, as on screen
-        $cardHost.Height = $lay.height + 28                                # fixed: 80% of the monitor's height
+        $cardHost.Width = $lay.width * $lay.zoom + 28                      # the card plus its shadow margin, as on screen
+        $cardHost.Height = $lay.height * $lay.zoom + 28                    # fixed: the work area's height
         [void]$cardHost.Children.Add($cardRoot)
         $sizes = New-Object System.Collections.ArrayList
         $fonts = New-Object Windows.Media.FontFamily('Segoe UI Variable Text, Segoe UI')
@@ -4063,7 +4068,7 @@ function Invoke-Render {
                     $gapText = Get-RenderPaceGaps
                     $trimText = @(Get-RenderTrimmedTexts $cardHost | ForEach-Object { (' TRIMMED "{0}"' -f $_) }) -join ''
                     $need = Get-CardNeededHeight $lay
-                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of {6} DIP, {7}{8}{9}' -f $theme, $j.name, $lay.width, [Math]::Round($script:UI.Card.ActualHeight), $lay.columns, [Math]::Round($need), $lay.height, $gapText, $(if ($need -gt $lay.height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
+                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of {6} DIP, {7}{8}{9}' -f $theme, $j.name, [Math]::Round($lay.width * $lay.zoom), [Math]::Round($script:UI.Card.ActualHeight * $lay.zoom), $lay.columns, [Math]::Round($need), $lay.height, $gapText, $(if ($need -gt $lay.height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
                     $wall.Child = $null
                 }
             }
