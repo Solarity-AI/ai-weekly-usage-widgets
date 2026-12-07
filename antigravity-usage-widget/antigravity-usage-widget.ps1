@@ -404,7 +404,7 @@ function Get-LimitRowModel {
     $m = [ordered]@{ label = $Label; left = $left; level = (Get-LevelKey $left)
                      used_text = $(if ($null -eq $left) { 'no reading yet' } else { ('{0} used' -f (Format-UsedShare (100.0 - $left))) })
                      fraction = $(if ($null -eq $left) { 0.0 } else { (100.0 - $left) / 100.0 })
-                     reset = $(if ($null -ne $Window) { Format-ResetLine $Window.resets_at $Now } else { $null })
+                     reset = $(if ($null -ne $Window) { $(if ($null -eq $Window.resets_at -and $left -eq 100) { 'Resets after first use' } else { Format-ResetLine $Window.resets_at $Now }) } else { $null })
                      trend = $null; trend_delta = $null }
     $reset = $(if ($null -ne $Window) { ConvertTo-UtcTime $Window.resets_at } else { $null })
     if ($null -ne $left -and $null -ne $reset -and $null -ne $Window.window_seconds -and [double]$Window.window_seconds -gt 86400) {
@@ -1028,8 +1028,9 @@ function Add-WindowSample {
     $left = Get-Left $Window
     if ($null -eq $left) { return $false }
     $r = ConvertTo-UtcTime $Window.resets_at
-    if ($null -eq $r) { return $false }
-    $rU = ConvertTo-Unix $r
+    # A window unused since its reset has no reset time yet (#338): kept with reset 0, which pace and alerts never match.
+    if ($null -eq $r -and $left -ne 100) { return $false }
+    $rU = $(if ($null -eq $r) { 0 } else { ConvertTo-Unix $r })
     # Rows dated after this reading come from a clock that ran ahead; left in place they would block every new sample.
     while ($List.Count -gt 0 -and [double]$List[$List.Count - 1].t -gt $T + 300) { $List.RemoveAt($List.Count - 1) }
     $last = $(if ($List.Count -gt 0) { $List[$List.Count - 1] } else { $null })
