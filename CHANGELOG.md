@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Changed (Windows):** the card opens only when you click a pill and closes when you click it again (or click anywhere outside); pointing at a pill no longer opens it, and an open card no longer closes by itself after 90 s.
+
 ## 1.10.0 (2026-12-05)
 
 **Added (Windows):** each installer now turns on a daily release check. At 00:00 (or at the next sign-in or wake), the per-user task "Claude usage widget release update" (Codex, Antigravity: the same with their name) installs the newest GitHub release when it is newer than the installed one. It checks the zip against `SHA256SUMS.txt` first and never installs an older version. The uninstaller removes the task. The updater is `widget-release-update.ps1`, the same file in every Solarity widget repo.

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Small always-on-top pill on the taskbar showing the percentage of the WEEKLY allowance USED, with a
-    pace forecast. Hover for details, click to pin the card, right-click for the menu (settings live there),
+    pace forecast. Click for details (click again or anywhere outside to close), right-click for the menu (settings live there),
     drag the main pill horizontally to move it.
 
     The Claude, Codex and Antigravity widgets are the same script: only the "product" block below differs (the
@@ -2672,10 +2672,10 @@ function New-Pill {
     $p = @{ Win = $win; Hwnd = $null; Bar = $Bar; Primary = $Primary; UI = $ui; Hidden = $false; FullChecks = 0; Mode = $null; Note = $null; AnchorSeenAt = $null; Managed = $false }
     [void]$script:Pills.Add($p)
 
-    $ui.Pill.add_MouseEnter({ param($s, $e) $script:HideTimer.Stop(); if (-not $script:Dragging -and -not $script:Menu.IsOpen) { Show-Card (Get-PillBySender $s) } })
-    $ui.Pill.add_MouseLeave({ $script:HideTimer.Stop(); $script:HideTimer.Start() })
+    # The card opens and closes on a click only, never on hover (owner request 2026-12-06).
     $ui.Pill.add_ContextMenuOpening({ param($s, $e) $script:MenuOwner = Get-PillBySender $s })
-    # Horizontal drag of the main pill (physical pixels); a click without movement toggles the pinned card.
+    # Horizontal drag of the main pill (physical pixels); a click without movement opens the card, the next click on
+    # the same pill closes it, and a click on another pill moves it there.
     $ui.Pill.add_MouseLeftButtonDown({
         param($s, $e)
         $pp = Get-PillBySender $s
@@ -3837,7 +3837,7 @@ function Initialize-Menu {
 }
 
 function Stop-Widget {
-    foreach ($t in @($script:PollTimer, $script:TickTimer, $script:PlaceTimer, $script:RenderTimer, $script:HideTimer)) { if ($null -ne $t) { $t.Stop() } }
+    foreach ($t in @($script:PollTimer, $script:TickTimer, $script:PlaceTimer, $script:RenderTimer)) { if ($null -ne $t) { $t.Stop() } }
     foreach ($p in @($script:Pills)) { try { [SolarityWidgets.Strip]::Leave($p.Hwnd) } catch { } }   # out of the strip's layout
     try { [SolarityWidgets.Strip]::Close() } catch { }   # give the strip's space back; another widget re-creates it
     if ($null -ne $script:Proc) { try { [void](Stop-ProcessTree $script:Proc.Id) } catch { } }
@@ -4204,14 +4204,6 @@ function Start-Widget {
     # Moved to a monitor with another scale (or the scale changed): size the card again for that work area.
     $card.add_DpiChanged({ if ($script:CardVisible -and $null -ne $script:CardOwner) { $script:CardLayout = $null; Update-CardSize $script:CardOwner; Update-View } })
 
-    # Hover card: hides shortly after the pointer leaves every pill, unless pinned by a click.
-    $script:HideTimer = New-Object Windows.Threading.DispatcherTimer
-    $script:HideTimer.Interval = [TimeSpan]::FromMilliseconds(180)
-    $script:HideTimer.add_Tick({
-        $script:HideTimer.Stop()
-        $over = @($script:Pills | Where-Object { $_.Win.IsMouseOver }).Count -gt 0
-        if (-not $script:CardPinned -and -not $over) { Hide-Card }
-    })
     # While the card is pinned: every 50 ms, a new left click outside the pills and the card closes it.
     $script:MenuClosedAt = [DateTime]::MinValue
     $script:OutsideWasDown = $false
@@ -4248,14 +4240,9 @@ function Start-Widget {
         if (($nowT - $script:LastRenderTick).TotalSeconds -ge 90) { Write-Log 'resumed after a pause; refreshing'; Start-Refresh $false }
         $script:LastRenderTick = $nowT
         Write-Heartbeat
-        # A pinned card closes by itself 90 s after the pointer last left the pills.
-        $over = @($script:Pills | Where-Object { $_.Win.IsMouseOver }).Count -gt 0
-        if ($over) { $script:LastPillHover = $nowT }
-        elseif ($script:CardPinned -and ($nowT - $script:LastPillHover).TotalSeconds -ge 90) { $script:CardPinned = $false; Hide-Card }
         Update-View
     })
     $script:LastRenderTick = [DateTime]::UtcNow
-    $script:LastPillHover = [DateTime]::UtcNow
 
     Remove-Item -LiteralPath $script:ExitMarkerPath -Force -ErrorAction SilentlyContinue   # started again: the watchdog may restart it
     Write-Heartbeat

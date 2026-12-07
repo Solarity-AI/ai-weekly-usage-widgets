@@ -3,7 +3,7 @@
 ## Brief
 
 - **Who:** a developer on a Claude, Codex or Antigravity plan with weekly and 5-hour limits.
-- **When:** at a glance on the taskbar many times a day; on hover when deciding whether to start a big task.
+- **When:** at a glance on the taskbar many times a day; the card (a click on the pill) when deciding whether to start a big task.
 - **Decision it helps make:** can I keep working at this pace, or will a limit run out before it resets?
 - **Evidence they need:** the share of the week used, the pace of the week and of the 5-hour session, every limit
   (per-model ones too) with its reset time and its change over the last day, and the week so far as a chart.
@@ -11,9 +11,9 @@
 ## Direction: "Solarity widget family"
 
 The pill and card share the Solarity taskbar widgets' look (CI, system stats, machines): a dark or light capsule on the
-taskbar, a card that opens on hover. Each widget keeps the family palette and adds only its own accent.
+taskbar, a card that opens on a click (never on hover) and closes on the next click. Each widget keeps the family palette and adds only its own accent.
 
-## Layout (Windows hover card)
+## Layout (Windows details card)
 
 - **Size:** exactly 80% × 80% of the screen: the card body is round(0.8 × the width) by round(0.8 × the height) of
   the full monitor the pill is on (rcMonitor, physical pixels, half away from zero), with no minimum, never larger
