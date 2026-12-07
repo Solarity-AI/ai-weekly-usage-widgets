@@ -289,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let tag = b.kind == "session" ? "5h" : "wk"
             var title = " \(formatPct(b.used)) \(tag)"
             if let reset = b.resetsAt, reset > Date() { title += " · \(formatSpan(hours: reset.timeIntervalSinceNow / 3600))" }
+            else if b.resetsAt == nil && b.used == 0 { title += " · resets after first use" }
             if isStale { title += " ⚠" }
             button.image = ringImage(used: b.used, stale: isStale)
             button.title = title
@@ -318,9 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             menu.addItem(.separator())
             for w in [r.weekly, r.session].compactMap({ $0 }) + r.scoped {
-                var note: String?
-                if let reset = w.resetsAt, reset > Date() { note = "Resets \(formatDayTime(reset)) · in \(formatSpan(hours: reset.timeIntervalSinceNow / 3600))" }
-                menu.addItem(rowItem(title: windowLabel(w), value: "\(formatPct(w.used)) used", fill: w.used / 100, color: colorFor(left: w.left), note: note))
+                menu.addItem(rowItem(title: windowLabel(w), value: "\(formatPct(w.used)) used", fill: w.used / 100, color: colorFor(left: w.left), note: resetNote(w)))
             }
             if let ex = r.extra, ex.enabled == true, let u = ex.utilization {
                 menu.addItem(rowItem(title: "Extra usage", value: "\(formatPct(u)) used", fill: u / 100, color: colorFor(left: 100 - u),

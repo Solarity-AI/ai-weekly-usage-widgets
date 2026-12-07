@@ -134,6 +134,13 @@ export function parseClaude(obj, now) {
     const r = {weekly: null, session: null, scoped: [], extra: null, plan: null, fetchedAt: now};
     for (const key of Object.keys(obj).sort()) {
         const v = obj[key];
+        // After a reset with no use since, the API sends "seven_day": null (and "five_hour": null): nothing used yet,
+        // and the next window starts with the first message. That is a 0% reading, not a missing one (#334).
+        if (v === null && (key === 'seven_day' || key === 'five_hour')) {
+            const w = makeWindow(key, '', 0, key === 'seven_day' ? WEEK : SESSION, null);
+            if (key === 'seven_day') r.weekly = w; else r.session = w;
+            continue;
+        }
         if (!isObj(v) || !('utilization' in v) || key === 'extra_usage') continue;
         const secs = keyWindowSeconds(key);
         if (secs === null) continue;
@@ -344,24 +351,28 @@ export const formatHM = t => {
     return `${two(d.getHours())}:${two(d.getMinutes())}`;
 };
 
+/// "Resets Tue 14:00 · in 2d 3h" while a reset is ahead; "Resets after first use" for a Claude limit unused since its
+/// reset (no reset time yet, nothing used; #334); else ''.
 export function resetText(w, now) {
+    if (w.resetsAt === null && w.used === 0 && (w.id === 'seven_day' || w.id === 'five_hour')) return 'Resets after first use';
     if (w.resetsAt === null || w.resetsAt <= now) return '';
     return `Resets ${formatDayTime(w.resetsAt, now)} ${DOT} in ${formatSpan((w.resetsAt - now) / 3600)}`;
 }
 
 // ---------------------------------------------------------------- history and pace (Core.swift)
 
-/// One reading per window at most every 5 minutes (and at every reset); older than 15 days dropped.
+/// One reading per window at most every 5 minutes (and at every reset); older than 15 days dropped. A window with
+/// no reset time yet (unused since its reset, #334) is kept with reset 0: pace and alerts match samples by reset.
 export function addSample(list, t, w) {
-    if (w.resetsAt === null) return list;
+    const reset = w.resetsAt ?? 0;
     // Rows dated after this reading come from a clock that ran ahead; left in place they would block every new sample.
     while (list.length > 0 && list[list.length - 1].t > t + 300) list = list.slice(0, -1);
     const last = list[list.length - 1];
     if (last) {
         if (t <= last.t) return list;
-        if (Math.abs(last.r - w.resetsAt) <= 3600 && t - last.t < 300) return list;
+        if (Math.abs(last.r - reset) <= 3600 && t - last.t < 300) return list;
     }
-    return [...list, {t, u: 100 - leftOf(w), r: w.resetsAt}].filter(s => t - s.t <= 15 * 86400);
+    return [...list, {t, u: 100 - leftOf(w), r: reset}].filter(s => t - s.t <= 15 * 86400);
 }
 
 export function paceInfo(w, samples, now) {

@@ -56,6 +56,16 @@ check('claude: scoped limits by name', c.scoped.map(w => w.name).join() === 'Fab
 check('claude: extra usage', c.extra.enabled === true && c.extra.utilization === 25);
 check('claude: not the usage shape -> null', M.parseClaude({error: 'x'}, NOW) === null && M.parseClaude([], NOW) === null && M.parseClaude(null, NOW) === null);
 check('claude: a bad utilization drops only that limit', M.parseClaude({seven_day: {utilization: 'lots'}, five_hour: {utilization: 5}}, NOW).weekly === null);
+// After a reset with no use since, both main windows come back null: 0% used, reset after first use (#334).
+const cn = M.parseClaude({five_hour: null, seven_day: null, seven_day_opus: null}, NOW);
+check('claude: null seven_day and five_hour -> 0% used, no reset (#334)',
+    cn.weekly.used === 0 && cn.weekly.resetsAt === null && cn.weekly.kind === 'weekly' && cn.session.used === 0 && cn.session.kind === 'session' && cn.scoped.length === 0);
+check('claude: a null window says Resets after first use', M.resetText(cn.weekly, NOW) === 'Resets after first use' && M.resetText({...cn.weekly, used: 40}, NOW) === '');
+const hn = M.addSample([], NOW, cn.weekly);
+check('claude: a null window is written to history (0% used), 1 sample per 5 minutes',
+    hn.length === 1 && hn[0].u === 0 && hn[0].r === 0 && M.addSample(hn, NOW + 120, cn.weekly) === hn && M.addSample(hn, NOW + 300, cn.weekly).length === 2);
+check('claude: the first reading after first use is added at once', M.addSample(hn, NOW + 60, {...cn.weekly, used: 3, resetsAt: NOW + 7 * 86400 - 60}).length === 2);
+check('claude: a null window has no pace', M.paceInfo(cn.weekly, hn, NOW) === null);
 
 // ---------------------------------------------------------------- Codex
 const codex = M.parseCodex({plan_type: 'plus', credits: {balance: '4.5', has_credits: true},

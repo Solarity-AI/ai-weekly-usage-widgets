@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
 # SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 """Local stand-in for the usage endpoint (127.0.0.1 only). The path picks the reply:
-/ok -> full usage JSON, /401, /429 (Retry-After: 90), /html (unexpected body), /redirect (302 to /elsewhere
+/ok -> full usage JSON, /null -> the reply after a reset with no use since (null windows), /401, /429 (Retry-After: 90), /html (unexpected body), /redirect (302 to /elsewhere
 on this same server, so a followed redirect would show up in the log).
 Every request's Authorization and anthropic-beta headers are appended to the file given as argv[2]."""
 import http.server
@@ -15,6 +15,9 @@ FULL = {
     "extra_usage": {"is_enabled": True, "monthly_limit": 5000, "used_credits": 1250, "utilization": 25.0},
 }
 
+# After a weekly reset with no Claude use since (#334).
+NULL_WINDOWS = {"five_hour": None, "seven_day": None, "seven_day_opus": None, "extra_usage": None}
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -22,6 +25,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             f.write(f"{self.path} {self.headers.get('Authorization')} {self.headers.get('anthropic-beta')}\n")
         if self.path == "/ok":
             body, status, extra = json.dumps(FULL).encode(), 200, {}
+        elif self.path == "/null":
+            body, status, extra = json.dumps(NULL_WINDOWS).encode(), 200, {}
         elif self.path == "/html":
             body, status, extra = b"<html>maintenance</html>", 200, {}
         elif self.path == "/redirect":
