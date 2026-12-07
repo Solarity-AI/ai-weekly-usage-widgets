@@ -110,6 +110,13 @@ check('history: 1 sample per 5 minutes', samples.length === 1);
 samples = M.addSample(samples, NOW - 3 * 3600, {...w60, used: 55});
 check('history: later samples are kept', samples.length === 2);
 check('history: older than 15 days dropped', M.addSample([{t: NOW - 16 * 86400, u: 1, r: w60.resetsAt}], NOW, w60).length === 1);
+check('history: a reading older than the last one is never added', M.addSample(samples, samples[samples.length - 1].t - 200, w60) === samples);
+let ahead = M.addSample([], NOW + 86400, w60), kept = 0;   // the clock ran a day ahead, then came back (#91)
+for (let i = 0; i < 12; i++) {
+    ahead = M.addSample(ahead, NOW + i * 300, w60);
+    if (ahead[ahead.length - 1].t === NOW + i * 300) kept++;
+}
+check('history: after a clock ran a day ahead, new 5-minute samples are kept again (#91)', kept === 12 && ahead.length === 12, `kept=${kept} rows=${ahead.length}`);
 const fast = M.paceSummary(M.paceInfo(w60, samples, NOW), NOW);
 check('pace: 10% in 4 h with 72 h left runs out before the reset', fast.status === 'Too fast' && fast.level === 'red', JSON.stringify(fast));
 const calm = M.paceSummary(M.paceInfo(win(30, 'weekly', 3 * 86400), [], NOW), NOW);

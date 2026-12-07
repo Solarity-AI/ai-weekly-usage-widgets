@@ -4,6 +4,16 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Fixed (macOS):** after the Mac's clock jumped back, the history and the pace stopped taking new readings until the clock caught up again; readings dated ahead are now dropped, as the Windows widgets already do ([#91](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/91)).
+
+**Fixed (Linux):** the same clock fix for the GNOME extension's history.
+
+**Fixed (macOS):** a usage request that never answered could hang the app's refreshes for good; each request now gives up after 30 s and retries as a network error.
+
+**Changed (macOS):** a settings, history or alerts file that cannot be saved now leaves a line in `widget.log` instead of failing silently.
+
+**Fixed (Windows):** a file write that fails part way (for example on a full disk) no longer leaves a `.tmp` file behind in the widget's data folder.
+
 ## 1.11.0 (2026-12-07)
 
 **Changed (Windows):** the card opens only when you click a pill and closes when you click it again (or click anywhere outside); pointing at a pill no longer opens it, and an open card no longer closes by itself after 90 s.

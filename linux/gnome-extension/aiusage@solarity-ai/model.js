@@ -349,6 +349,8 @@ export function resetText(w, now) {
 /// One reading per window at most every 5 minutes (and at every reset); older than 15 days dropped.
 export function addSample(list, t, w) {
     if (w.resetsAt === null) return list;
+    // Rows dated after this reading come from a clock that ran ahead; left in place they would block every new sample.
+    while (list.length > 0 && list[list.length - 1].t > t + 300) list = list.slice(0, -1);
     const last = list[list.length - 1];
     if (last) {
         if (t <= last.t) return list;
