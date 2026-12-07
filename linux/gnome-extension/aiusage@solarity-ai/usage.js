@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+// SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 // AI Usage - reads Claude, Codex and Antigravity usage on this computer. Never blocks GNOME Shell: every
 // request is asynchronous (libsoup 3 on GNOME 43+, libsoup 2.4 on GNOME 42). Tokens are read per poll, sent
 // only to their own endpoint, and never logged, cached or put on a command line.

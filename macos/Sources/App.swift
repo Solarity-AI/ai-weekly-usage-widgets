@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+// SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 // Claude usage menu-bar widget for macOS: the menu-bar item, its menu, alerts and start at login.
 
 import AppKit
@@ -351,6 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(action("Open data folder", #selector(openData)))
         menu.addItem(.separator())
         menu.addItem(textItem("Claude usage widget \(appVersion) for macOS"))
+        menu.addItem(action(brandText, #selector(openSite)))
         menu.addItem(action("Quit", #selector(quit)))
     }
 
@@ -363,6 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func refreshNow() { refresh(force: true) }
     @objc func openUsage() { NSWorkspace.shared.open(usagePageURL) }
     @objc func openData() { NSWorkspace.shared.open(dataDir) }
+    @objc func openSite() { NSWorkspace.shared.open(brandURL) }
     @objc func setRefresh(_ s: NSMenuItem) { settings.refreshMinutes = Double(s.tag); saveJSON(settings, "settings.json"); tick() }
     @objc func toggleAlerts() { settings.alertsOn.toggle(); saveJSON(settings, "settings.json") }
     @objc func toggleLogin() {

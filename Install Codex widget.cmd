@@ -1,4 +1,6 @@
 @echo off
+rem SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+rem SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 rem Installs or updates the Codex usage widget for this Windows user (no admin rights needed).
 rem Double-click this file in the unzipped folder. Running it again updates the widget and keeps your settings.
 title Codex usage widget installer

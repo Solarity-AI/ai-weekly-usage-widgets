@@ -1,4 +1,8 @@
-# Rules for AI agents
+# AI Weekly Usage Widgets, by Solarity AI™
+
+Built and maintained by Solarity AI LLC (https://solarityai.com). © 2026 Solarity AI LLC. Free to use under the [Solarity AI Use License](LICENSE).
+
+## Rules for AI agents
 
 Verify: `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1` (what CI runs: `tests/run-tests.ps1`,
 then the PSScriptAnalyzer gate `tools/lint.ps1`, then `sh tools/privacy-check.sh` (no tokens or user folders in tracked files; set `AIW_PRIVATE_WORDS="a|b"` to also scan for private names); prints 1 final PASS or FAIL line). It takes 4 to 6 minutes: give

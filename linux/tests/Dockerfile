@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 # Test image: gjs + Pango/cairo + libsoup + common GNOME fonts, and python3 for the local mock usage server.
 # BASE=debian:trixie-slim mirrors GNOME Shell 45+ (libsoup 3); BASE=ubuntu:22.04 is GNOME Shell 42's GJS 1.72 /
 # GLib 2.72 with libsoup 2.4, the version GNOME Shell 42 loads.

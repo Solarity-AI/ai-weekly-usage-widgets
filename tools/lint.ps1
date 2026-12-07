@@ -1,4 +1,6 @@
-﻿<#
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+<#
 .SYNOPSIS
     PSScriptAnalyzer gate: every script in the widgets, tools and tests, with the repo's PSScriptAnalyzerSettings.psd1.
 .DESCRIPTION

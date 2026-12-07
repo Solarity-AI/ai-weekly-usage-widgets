@@ -1,4 +1,6 @@
-﻿<#
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+<#
 .SYNOPSIS
     Local Claude usage collector for the Claude Usage Widget (Windows PowerShell 5.1).
 

@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 # Stops the Claude usage menu-bar widget and removes the app, its LaunchAgent and (unless --keep-data) its
 # settings and history. The Claude Code sign-in is never touched.
 set -uo pipefail

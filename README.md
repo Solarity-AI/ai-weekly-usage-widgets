@@ -1,4 +1,8 @@
+<p align="center"><a href="https://solarityai.com"><img src="docs/assets/solarity-ai-logo.png" alt="Solarity AI" height="44"></a></p>
+
 # AI Weekly Usage Widgets
+
+<p align="center"><b>by <a href="https://solarityai.com">Solarity AI</a>™</b> · Always Better.</p>
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/Solarity-AI/ai-weekly-usage-widgets/ci.yml?branch=main&label=tests)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Solarity-AI/ai-weekly-usage-widgets?label=release)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)
@@ -37,7 +41,7 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 <p>
   <img src="docs/images/claude-light-card.png" width="300" alt="The Claude card in the light theme">
-  <img src="docs/images/claude-menu.png" width="300" alt="Right-click menu with refresh, sign-in, snooze, alerts and display settings">
+  <img src="docs/images/claude-menu.png" width="300" alt="Right-click menu with refresh, sign-in, snooze, alerts and display settings, ending with About and by Solarity AI">
 </p>
 
 ## Requirements
@@ -181,3 +185,9 @@ The **Release** workflow tests again, builds the zips and `SHA256SUMS.txt` (`too
 Free to download and use, personally or inside your organization, under the [Solarity AI Use License](LICENSE). Selling, redistributing or publishing modified versions needs written permission from Solarity AI LLC.
 
 Not affiliated with Anthropic, OpenAI or Google; Claude, Codex, Antigravity and Gemini are their respective trademarks.
+
+---
+
+Made by [Solarity AI](https://solarityai.com) · Always Better.
+
+© 2026 Solarity AI LLC. Solarity AI™ and the Solarity AI logo are trademarks of Solarity AI LLC. Free to use under the [Solarity AI Use License](LICENSE).

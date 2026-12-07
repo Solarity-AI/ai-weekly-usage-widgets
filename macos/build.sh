@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 # Builds "Claude Usage.app" into macos/build/ with swiftc (Xcode not needed, Command Line Tools are enough),
 # then signs it ad hoc so macOS notifications and the Keychain prompt name a stable app.
 set -euo pipefail
@@ -43,6 +45,7 @@ cat > "$out/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Solarity AI LLC · solarityai.com</string>
 </dict>
 </plist>
 PLIST

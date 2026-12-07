@@ -1,0 +1,12 @@
+# AI Weekly Usage Widgets
+
+> Free widgets that show how much of your weekly Claude, Codex and Antigravity plan usage is used, and when it runs out at your current pace: pills on the Windows taskbar, a macOS menu-bar app and a GNOME top-bar extension. Everything runs on the user's own computer; no server, no telemetry, no sign-up.
+
+Publisher: Solarity AI LLC (https://solarityai.com)
+
+## Links
+
+- [Website](https://solarity-ai.github.io/ai-weekly-usage-widgets/): what it shows and how to install it
+- [Source code and README](https://github.com/Solarity-AI/ai-weekly-usage-widgets)
+- [Latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)
+- [License: Solarity AI Use License](https://github.com/Solarity-AI/ai-weekly-usage-widgets/blob/main/LICENSE)

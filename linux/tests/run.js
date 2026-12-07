@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+// SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 // AI Usage Linux tests: run with `gjs -m linux/tests/run.js <png-output-dir>` (see linux/tests/run-docker.sh).
 // Checks the parsers, pace, alerts and card model, then the readers against a fake home and a local mock of the
 // 3 usage services (linux/tests/mock_usage.py, 127.0.0.1 only, fake tokens, no network), then renders the pill
@@ -24,6 +26,9 @@ const win = (used, kind = 'weekly', resetIn = 86400, id = kind) =>
     ({id, name: '', kind, used, windowSeconds: kind === 'weekly' ? M.WEEK : M.SESSION, resetsAt: resetIn === null ? null : NOW + resetIn});
 const reading = (weekly, session = null, scoped = []) => ({weekly, session, scoped, extra: null, plan: null, fetchedAt: NOW});
 const live = r => ({...M.emptyState(), present: true, reading: r, source: 'live', at: NOW});
+
+// ---------------------------------------------------------------- brand
+check('BRAND: the menu line names Solarity AI and opens solarityai.com', M.BRAND.text === 'by Solarity AI · solarityai.com' && M.BRAND.url === 'https://solarityai.com', JSON.stringify(M.BRAND));
 
 // ---------------------------------------------------------------- numbers and dates
 check('parseNumber: numbers and numeric strings', M.parseNumber(12.5) === 12.5 && M.parseNumber(' 61 ') === 61);

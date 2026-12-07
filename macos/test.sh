@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 # Builds the app, runs its self-test, then one-shot readings against a local mock of the usage endpoint
 # (fake sign-in, no network, no Keychain).
 set -uo pipefail
@@ -18,8 +20,9 @@ grep '❌' "$tmp/self.log"
 
 # One version for the whole product: the app's must be the newest CHANGELOG.md entry (tools/package.ps1 checks the same).
 want=$(grep -m1 -E '^## \[?[0-9]+\.[0-9]+\.[0-9]+' "$here/../CHANGELOG.md" | sed -E 's/^## \[?([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
-have=$("$bin" --version)
+have=$("$bin" --version | head -1)
 [ -n "$want" ] && [ "$have" = "$want" ]; check "version $have matches CHANGELOG.md ($want)" $?
+[ "$("$bin" --version | sed -n 2p)" = "by Solarity AI · solarityai.com" ]; check "--version names the maker on its 2nd line" $?
 
 # Out-of-range numbers in a reply must never crash parsing or drawing the menu (#61).
 n=0; crashed=0

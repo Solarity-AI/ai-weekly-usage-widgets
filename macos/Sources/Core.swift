@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+// SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 // Claude usage menu-bar widget for macOS: reading, parsing and pace model (no AppKit here).
 // Ported from claude-usage-widget/claude-usage.ps1 (collector) and the pace code in claude-usage-widget.ps1.
 
@@ -9,6 +11,9 @@ let weekSeconds: Double = 604_800
 let sessionSeconds: Double = 18_000
 let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
 let usagePageURL = URL(string: "https://claude.ai/settings/usage")!
+/// The maker line: in the menu (never on the menu-bar item) and after the version in `--version`.
+let brandText = "by Solarity AI · solarityai.com"
+let brandURL = URL(string: "https://solarityai.com")!
 
 // MARK: - Model
 

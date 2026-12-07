@@ -1,4 +1,6 @@
-﻿# SIMULATED tests for the Claude widget. Fake CLAUDE_CONFIG_DIR with non-credential placeholder values; no network.
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+# SIMULATED tests for the Claude widget. Fake CLAUDE_CONFIG_DIR with non-credential placeholder values; no network.
 param([string]$Dir, [string]$Root)
 $ErrorActionPreference = 'Stop'
 $Collector = Join-Path $Dir 'claude-usage.ps1'; $Widget = Join-Path $Dir 'claude-usage-widget.ps1'
@@ -869,7 +871,10 @@ $saveLad = $env:LOCALAPPDATA
 try { $env:LOCALAPPDATA = $rdLad; $rdText = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdOut --scales 100,125 2>&1; $rdExit = $LASTEXITCODE } finally { $env:LOCALAPPDATA = $saveLad }
 $rdPngs = @(Get-ChildItem -Path $rdOut -Filter *.png -ErrorAction SilentlyContinue)
 $rdTxt = $(if (Test-Path (Join-Path $rdOut 'render.txt')) { (Get-Content (Join-Path $rdOut 'render.txt') -Raw).Trim() } else { '' })
-Check '--render --scales 100,125: 72 PNGs (pill x3 scales and card x2 scales per fixture, both themes) and render.txt' ($rdExit -eq 0 -and $rdPngs.Count -eq 72 -and $rdTxt -eq '72 images') "exit=$rdExit pngs=$($rdPngs.Count) txt=$rdTxt $rdText"
+Check '--render --scales 100,125: 76 PNGs (pill x3 scales and card x2 scales per fixture, plus the menu x2 scales, both themes) and render.txt' ($rdExit -eq 0 -and $rdPngs.Count -eq 76 -and $rdTxt -eq '76 images') "exit=$rdExit pngs=$($rdPngs.Count) txt=$rdTxt $rdText"
+Check '--render: the menu renders in both themes (menu-dark-125.png, menu-light-100.png)' ((Test-Path (Join-Path $rdOut 'menu-dark-125.png')) -and (Test-Path (Join-Path $rdOut 'menu-light-100.png'))) ''
+$brXaml = [regex]::Match($src1, '(?s)<MenuItem x:Name="MenuAbout".*?<MenuItem x:Name="MenuExit"').Value
+Check 'brand: the menu has "by Solarity AI" right before Exit, opening https://solarityai.com' ($brXaml -match 'x:Name="MenuBrand"' -and $src1 -match "(?m)^\`$script:BrandUrl\s*=\s*'https://solarityai\.com'" -and $src1 -match "\`$m\.MenuBrand\.add_Click\(\{ try \{ Start-Process \`$script:BrandUrl" -and $src1 -match "'by Solarity AI ' \+ \[char\]0x00B7 \+ ' solarityai\.com'") ''
 Add-Type -AssemblyName System.Drawing
 $rdDims = @{}
 foreach ($n in 'pill-dark-sample-100.png', 'pill-light-heavy-200.png', 'card-dark-details-125.png', 'card-light-sample-100.png', 'pill-dark-compact-100.png') {
