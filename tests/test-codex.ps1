@@ -1,4 +1,6 @@
-﻿# SIMULATED regression tests for the Codex widget fixes. Fake CODEX_HOME with placeholder values; no network.
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+# SIMULATED regression tests for the Codex widget fixes. Fake CODEX_HOME with placeholder values; no network.
 param([string]$Dir, [string]$Root)
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object Text.UTF8Encoding($false)

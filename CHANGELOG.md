@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Added (Windows, macOS, Linux):** the menu ends with "by Solarity AI · solarityai.com", which opens the Solarity AI™ website; the macOS app's `--version` prints the same line and its About shows the copyright ([#333](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/333)).
+
 **Fixed (macOS):** after the Mac's clock jumped back, the history and the pace stopped taking new readings until the clock caught up again; readings dated ahead are now dropped, as the Windows widgets already do ([#91](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/91)).
 
 **Fixed (Linux):** the same clock fix for the GNOME extension's history.

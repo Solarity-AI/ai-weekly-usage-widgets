@@ -1,4 +1,6 @@
-﻿<#
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+<#
 .SYNOPSIS
     Runs every check: generated files up to date, packaging, the release updater, then the Claude, Codex and
     Antigravity test suites.

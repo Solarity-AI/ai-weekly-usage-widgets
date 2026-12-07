@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 """Local stand-in for the 3 usage services (127.0.0.1 only). Prints its port, then serves until killed.
 GET /claude/<case>: ok (full usage JSON), auth (200 only for the renewed token, else 401), 401, 429 (Retry-After: 90),
 html (unexpected body), redirect (302 to /elsewhere on this server, so a followed redirect shows in the log), 500.

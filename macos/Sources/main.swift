@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+// SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 // Entry point. With no arguments it runs the menu-bar app. Test modes:
 //   --self-test                         parsing and pace checks, no network, no sign-in
 //   --parse <file>                      parse a saved usage response and print the reading
@@ -166,6 +168,7 @@ func selfTest() -> Int32 {
     let oldAlerts = try? JSONDecoder().decode([String: AlertState].self, from: #"{"weekly":{"reset":1795143581,"fired":["25","pace"]}}"#.data(using: .utf8)!)
     check("alerts.json from 1.4.2 still loads", oldAlerts?["weekly"]?.fired == ["25", "pace"] && oldAlerts?["weekly"]?.reset == 1_795_143_581)
     let oldSettings = try? JSONDecoder().decode(Settings.self, from: #"{"refreshMinutes":5,"alertsOn":false,"alertAt":[25,10]}"#.data(using: .utf8)!)
+    check("brand line names Solarity AI and opens solarityai.com", brandText == "by Solarity AI · solarityai.com" && brandURL.absoluteString == "https://solarityai.com")
     check("settings.json from 1.4.2 still loads", oldSettings?.refreshMinutes == 5 && oldSettings?.alertsOn == false && oldSettings?.alertAt == [25, 10])
 
     print("\n\(passed) passed, \(failed) failed")
@@ -247,7 +250,7 @@ if let png = argValue("--render-preview"), let f = argValue("--from") {
     print("wrote \(png) (\(Int(h)) pt tall)")
     exit(0)
 }
-if args.contains("--version") { print(appVersion); exit(0) }
+if args.contains("--version") { print(appVersion); print(brandText); exit(0) }
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

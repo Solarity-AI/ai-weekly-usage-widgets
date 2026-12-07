@@ -1,4 +1,6 @@
-﻿<#
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+<#
 .SYNOPSIS
     Watchdog for the Codex Usage Widget: brings the widget back when it died or hung (Windows PowerShell 5.1, no admin).
 

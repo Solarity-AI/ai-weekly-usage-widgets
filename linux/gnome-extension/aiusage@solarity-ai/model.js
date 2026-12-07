@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+// SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 // AI Usage - shared model: parsing, pace, alerts, formatting, the pill cells and the card rows.
 // Ported from macos/Sources/Core.swift (Claude) and the Windows collectors codex-usage.ps1 and antigravity-usage.ps1.
 // Pure JavaScript (no GNOME imports) so the tests can run it with plain gjs.
@@ -6,6 +8,9 @@ export const DASH = '—';
 export const DOT = '·';
 export const WEEK = 604800;
 export const SESSION = 18000;
+
+// The maker line at the end of the menu (never on the top-bar pill); a click opens the site.
+export const BRAND = {text: `by Solarity AI ${DOT} solarityai.com`, url: 'https://solarityai.com'};
 
 // The 3 tools, in the order of the pill and the card. Accents and pages match the Windows widgets.
 export const TOOLS = [

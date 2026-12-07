@@ -1,4 +1,6 @@
-﻿<#
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+<#
 .SYNOPSIS
     The repo's 1 verify command, the same as CI: tests\run-tests.ps1, then the PSScriptAnalyzer gate (tools\lint.ps1), then the privacy check (tools\privacy-check.sh).
 .DESCRIPTION

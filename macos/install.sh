@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 # Builds and installs the Claude usage menu-bar widget for this macOS user: ~/Applications/Claude Usage.app,
 # a LaunchAgent that starts it at login (and restarts it after a crash, never after Quit), then starts it and
 # checks that it runs and can read usage. Running it again updates the app in place and keeps settings.

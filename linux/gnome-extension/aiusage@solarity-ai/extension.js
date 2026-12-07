@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+// SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 // AI Usage - GNOME Shell 45+ top-bar pill: weekly Claude, Codex and Antigravity usage, with a details card.
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -8,7 +10,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import {PALETTES, TOOLS, REFRESH_CHOICES, buildCells, accessibleText, summaryRows, detailRows, detailFooter, isStale, normalizeSettings} from './model.js';
+import {BRAND, PALETTES, TOOLS, REFRESH_CHOICES, buildCells, accessibleText, summaryRows, detailRows, detailFooter, isStale, normalizeSettings} from './model.js';
 import {PILL, pillSize, drawPill, cardSize, drawCard} from './render.js';
 import {Poller, readJSON, writeJSON} from './usage.js';
 
@@ -66,6 +68,7 @@ class AiUsageIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         const about = new PopupMenu.PopupMenuItem(`AI usage widget ${version} for GNOME`, {reactive: false, can_focus: false});
         this.menu.addMenuItem(about);
+        this.menu.addAction(BRAND.text, () => this._open(BRAND.url));
         this.menu.connect('open-state-changed', (_m, open) => {
             if (open) this._refreshView();
         });

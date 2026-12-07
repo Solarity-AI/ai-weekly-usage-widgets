@@ -1,9 +1,12 @@
 <!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com> -->
+<!-- SPDX-License-Identifier: LicenseRef-Solarity-AI-Use -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI usage taskbar widgets: Claude and Codex limits on your Windows taskbar</title>
+<meta name="author" content="Solarity AI">
 <meta name="description" content="Two free Windows taskbar widgets that show how much of your weekly Claude and Codex allowance is used, and when it runs out at your pace. Local, private, no sign-up.">
 <meta name="theme-color" content="#0f1217" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
@@ -32,7 +35,7 @@
   "downloadUrl": "https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip",
   "screenshot": "https://solarity-ai.github.io/ai-weekly-usage-widgets/og.png",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "publisher": { "@type": "Organization", "name": "Solarity AI", "url": "https://solarityai.com" }
+  "publisher": { "@type": "Organization", "name": "Solarity AI", "legalName": "Solarity AI LLC", "url": "https://solarityai.com", "slogan": "Always Better." }
 }
 </script>
 <style>
@@ -58,7 +61,7 @@ nav a{color:var(--dim);text-decoration:none}nav a:hover{color:var(--text)}
 h1{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-size:clamp(34px,5.4vw,58px);line-height:1.08;letter-spacing:-.02em;margin:0 auto 18px;max-width:880px;font-weight:650}
 h1 .grad{background:linear-gradient(90deg,var(--teal-a),var(--teal-b));-webkit-background-clip:text;background-clip:text;color:transparent}
 .lead{font-size:clamp(17px,2vw,20px);color:var(--dim);max-width:700px;margin:0 auto 30px}
-.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.cta{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;gap:10px;padding:13px 22px;border-radius:10px;font-weight:600;text-decoration:none;font-size:16px;border:1px solid var(--line)}
 .btn.primary{background:var(--btn);color:var(--btn-text);border-color:var(--btn)}
 .btn.ghost{color:var(--text);background:var(--surface)}
@@ -114,9 +117,11 @@ summary::after{content:"+";color:var(--dim);font-weight:400;font-size:20px;line-
 details[open] summary::after{content:"\2212"}
 details p{margin:0 0 16px;color:var(--dim)}
 .band{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.final{text-align:center}
-footer{padding:34px 0 48px;color:var(--mute);font-size:14px}
-footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between}
+.final{text-align:center;padding-bottom:48px}
+footer{padding:24px 0 48px;color:var(--dim);font-size:14px;line-height:1.7;text-align:center}
+footer .wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+footer span{max-width:720px;text-wrap:balance}
+footer .nw{white-space:nowrap}
 footer a{color:var(--dim)}
 :focus-visible{outline:2px solid var(--teal);outline-offset:3px;border-radius:6px}
 </style>
@@ -268,7 +273,7 @@ footer a{color:var(--dim)}
 
 <footer>
   <div class="wrap">
-    <span>© 2026 <a href="https://solarityai.com">Solarity AI</a>. All rights reserved.</span>
+    <span>Made by <a href="https://solarityai.com">Solarity AI</a> · Always Better. © 2026 Solarity AI LLC. Solarity AI™ and the Solarity AI logo are trademarks of Solarity AI LLC. Free to use under the <a class="nw" href="https://github.com/Solarity-AI/ai-weekly-usage-widgets/blob/main/LICENSE">Solarity AI Use License</a>.</span>
     <span>Not affiliated with Anthropic or OpenAI. Claude and Codex are trademarks of their owners.</span>
   </div>
 </footer>

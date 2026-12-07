@@ -1,4 +1,6 @@
-﻿<#
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+<#
 .SYNOPSIS
     Claude usage taskbar widget (Windows PowerShell 5.1 + WPF).
 
@@ -93,6 +95,8 @@ $script:UninstallPath = Join-Path $PSScriptRoot 'uninstall.ps1'
 $script:ShortcutPath  = Join-Path ([Environment]::GetFolderPath('Startup')) ('{0} Usage Widget.lnk' -f $script:ProductName)
 $script:Version       = '1.11.0'          # release version (tools\package.ps1 and the release workflow check it)
 $script:HomeUrl       = 'https://solarity-ai.github.io/ai-weekly-usage-widgets/'
+$script:BrandText     = 'by Solarity AI ' + [char]0x00B7 + ' solarityai.com'   # the maker line in the menu (never on the pill)
+$script:BrandUrl      = 'https://solarityai.com'
 $script:CollectorTimeoutSeconds = 120   # the collector may run the official CLI
 $script:AnchorGapPx   = 8               # physical pixels between neighbouring pills / the notification area
 $script:HistoryDays   = 15
@@ -2216,6 +2220,7 @@ $script:MenuXaml = @'
   <MenuItem x:Name="MenuUninstall" Header="_Uninstall..." Icon="&#xE74D;"/>
   <Separator/>
   <MenuItem x:Name="MenuAbout" Header="About" Icon="&#xE946;"/>
+  <MenuItem x:Name="MenuBrand" Header="by Solarity AI" Icon="&#xE774;"/>
   <MenuItem x:Name="MenuExit" Header="E_xit" Icon="&#xE8BB;"/>
 </ContextMenu>
 '@
@@ -3835,6 +3840,8 @@ function Initialize-Menu {
         } catch { [void][Windows.MessageBox]::Show("The uninstaller could not be started: $($_.Exception.Message)", $script:WindowTitle) }
     })
     $m.MenuAbout.add_Click({ try { Start-Process $script:HomeUrl } catch { Write-Log 'could not open the website' } })
+    $m.MenuBrand.Header = $script:BrandText
+    $m.MenuBrand.add_Click({ try { Start-Process $script:BrandUrl } catch { Write-Log 'could not open solarityai.com' } })
     $m.MenuExit.add_Click({ Stop-Widget })
 }
 
@@ -4059,6 +4066,18 @@ function Invoke-Render {
                     [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of {6} DIP, {7}{8}{9}' -f $theme, $j.name, $lay.width, [Math]::Round($script:UI.Card.ActualHeight), $lay.columns, [Math]::Round($need), $lay.height, $gapText, $(if ($need -gt $lay.height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
                     $wall.Child = $null
                 }
+            }
+            # The right-click menu as it opens: menu-{theme}-{scale}.png. A ContextMenu cannot have a parent, so it
+            # is laid out on its own (transparent around its shadow).
+            $script:Settings = ConvertTo-Settings $null $script:DefaultPollSeconds
+            $script:Data = New-RenderData 'sample' $now
+            Initialize-Menu
+            Update-MenuChecks
+            $script:Menu.UseLayoutRounding = $true
+            [Windows.Media.TextOptions]::SetTextFormattingMode($script:Menu, [Windows.Media.TextFormattingMode]::Display)
+            foreach ($cs in $script:RenderScales) {
+                Save-RenderPng $script:Menu (Join-Path $Dir ('menu-{0}-{1}.png' -f $theme, $cs)) ($cs / 100.0)
+                $count++
             }
         }
         [IO.File]::WriteAllText((Join-Path $Dir 'render.txt'), "$count images`r`n")

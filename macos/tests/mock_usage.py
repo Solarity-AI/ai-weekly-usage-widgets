@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 """Local stand-in for the usage endpoint (127.0.0.1 only). The path picks the reply:
 /ok -> full usage JSON, /401, /429 (Retry-After: 90), /html (unexpected body), /redirect (302 to /elsewhere
 on this same server, so a followed redirect would show up in the log).

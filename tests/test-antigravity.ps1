@@ -1,4 +1,6 @@
-﻿# SIMULATED tests for the Antigravity widget. Fake hub_<port>.json files with a placeholder CSRF token and a fake
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+# SIMULATED tests for the Antigravity widget. Fake hub_<port>.json files with a placeholder CSRF token and a fake
 # language server on 127.0.0.1 (a TcpListener in this process); no other network, never the real Antigravity.
 param([string]$Dir, [string]$Root)
 $ErrorActionPreference = 'Stop'
