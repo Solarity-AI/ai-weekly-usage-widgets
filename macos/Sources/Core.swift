@@ -139,6 +139,14 @@ func parseUsage(_ data: Data, now: Date = Date()) -> Reading? {
     guard obj.keys.contains("seven_day") || obj.keys.contains("five_hour") else { return nil }
     var r = Reading(fetchedAt: now)
     for key in obj.keys.sorted() {
+        // After a reset with no use since, the API sends "seven_day": null (and "five_hour": null): nothing used yet,
+        // and the next window starts with the first message. That is a 0% reading, not a missing one (#334).
+        if (key == "seven_day" || key == "five_hour"), obj[key] is NSNull {
+            let secs = key == "seven_day" ? weekSeconds : sessionSeconds
+            let w = LimitWindow(id: key, name: "", kind: windowKind(secs), used: 0, windowSeconds: secs, resetsAt: nil)
+            if key == "seven_day" { r.weekly = w } else { r.session = w }
+            continue
+        }
         guard let v = obj[key] as? [String: Any], v.keys.contains("utilization"), key != "extra_usage" else { continue }
         guard let secs = keyWindowSeconds(key), let used = parseNumber(v["utilization"]) else { continue }
         let isMain = key == "seven_day" || key == "five_hour"
@@ -375,9 +383,10 @@ func paceInfo(_ w: LimitWindow?, samples: [Sample], now: Date = Date()) -> Pace?
 }
 
 /// One reading per window at most every 5 minutes (and at every reset); older than 15 days dropped.
-/// Same rule as Add-WindowSample in claude-usage-widget.ps1.
+/// Same rule as Add-WindowSample in claude-usage-widget.ps1, except that a window with no reset time yet (unused
+/// since its reset, #334) is kept too, with reset 0: pace and alerts match samples by reset, so they never use it.
 func addSample(_ list: [Sample], t: Double, window w: LimitWindow) -> [Sample] {
-    guard let reset = w.resetsAt?.timeIntervalSince1970 else { return list }
+    let reset = w.resetsAt?.timeIntervalSince1970 ?? 0
     // Rows dated after this reading come from a clock that ran ahead; left in place they would block every new sample.
     var list = list
     while let last = list.last, last.t > t + 300 { list.removeLast() }
@@ -402,6 +411,15 @@ func idleSessionPace(_ w: LimitWindow, now: Date = Date()) -> (title: String, su
     let hours = w.windowSeconds > 0 && w.windowSeconds.isFinite && w.windowSeconds < 1e7 ? Int((w.windowSeconds / 3600).rounded()) : 5
     return ("Pace this \(hours)-hour session",
             PaceSummary(status: "No session", level: .gray, text: "\(formatPct(w.used)) used · a new \(hours)-hour session starts with your next message"))
+}
+
+/// The reset note for a limit: "Resets Tue 14:00 · in 2d 3h" while one is ahead, "Resets after first use" for a
+/// limit unused since its reset (no reset time yet, nothing used; #334), else nil.
+func resetNote(_ w: LimitWindow, now: Date = Date()) -> String? {
+    if let reset = w.resetsAt {
+        return reset > now ? "Resets \(formatDayTime(reset, now: now)) · in \(formatSpan(hours: reset.timeIntervalSince(now) / 3600))" : nil
+    }
+    return w.used == 0 ? "Resets after first use" : nil
 }
 
 /// A share or span the app can show and act on: finite and of a plausible size. Int() would trap on anything else.

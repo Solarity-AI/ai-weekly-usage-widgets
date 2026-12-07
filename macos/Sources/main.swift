@@ -53,6 +53,25 @@ func selfTest() -> Int32 {
     check("unknown seven_day_* key kept with its own name", r?.scoped.contains { $0.name == "New Model" && $0.used == 5 } == true)
     check("Unix-seconds reset parsed", r?.scoped.first { $0.id == "seven_day_new_model" }?.resetsAt?.timeIntervalSince1970 == 1_795_143_581)
     check("extra usage read", r?.extra?.enabled == true && r?.extra?.utilization == 25)
+    // After a reset with no use since, both main windows come back null: 0% used, reset after first use (#334).
+    let nul = parseUsage(#"{"five_hour":null,"seven_day":null,"seven_day_opus":null}"#.data(using: .utf8)!, now: now)
+    check("null seven_day -> weekly 0% used, no reset", nul?.weekly?.used == 0 && nul?.weekly?.resetsAt == nil && nul?.weekly?.kind == "weekly")
+    check("null five_hour -> session 0% used, no reset", nul?.session?.used == 0 && nul?.session?.resetsAt == nil && nul?.session?.kind == "session")
+    check("null scoped limit still skipped", nul?.scoped.isEmpty == true)
+    check("binding limit of a null reply is the 0% week", nul.flatMap { bindingLimit($0, now: now) }?.id == "seven_day")
+    if let nw = nul?.weekly {
+        check("a null window says Resets after first use", resetNote(nw, now: now) == "Resets after first use")
+        let h1 = addSample([], t: now.timeIntervalSince1970, window: nw)
+        check("a null window is written to history (0% used)", h1.count == 1 && h1[0].u == 0 && h1[0].r == 0)
+        check("a null window adds at most 1 sample per 5 minutes", addSample(h1, t: now.timeIntervalSince1970 + 120, window: nw).count == 1
+              && addSample(h1, t: now.timeIntervalSince1970 + 300, window: nw).count == 2)
+        var used = nw; used.used = 3; used.resetsAt = now.addingTimeInterval(weekSeconds - 60)
+        check("the first reading after first use is added at once", addSample(h1, t: now.timeIntervalSince1970 + 60, window: used).count == 2)
+        check("a null window has no pace and no alert", paceInfo(nw, samples: h1, now: now) == nil
+              && weeklyAlert(nw, thresholds: [25, 10], state: AlertState(), samples: h1, now: now) == nil)
+    } else { check("null seven_day parsed", false) }
+    check("a used limit without a reset has no reset note", resetNote(LimitWindow(id: "seven_day", name: "", kind: "weekly", used: 40, windowSeconds: weekSeconds, resetsAt: nil), now: now) == nil)
+    check("a limit with a reset ahead keeps its reset note", r?.weekly.map { resetNote($0, now: now)?.hasPrefix("Resets ") == true && resetNote($0, now: now) != "Resets after first use" } == true)
     check("unexpected shape rejected", parseUsage(#"{"error":"x"}"#.data(using: .utf8)!) == nil)
     check("non-JSON rejected", parseUsage("<html>".data(using: .utf8)!) == nil)
     check("milliseconds date", parseDate(4_102_444_800_000)?.timeIntervalSince1970 == 4_102_444_800)
