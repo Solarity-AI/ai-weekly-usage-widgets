@@ -771,6 +771,10 @@ Check 'full screen: a game, video or the lock screen still hides them' (-not [Us
 $inR = New-Object UsageWidget.RECT; $inR.Left = 1100; $inR.Top = 400; $inR.Right = 1400; $inR.Bottom = 857
 Check 'pinned card: a click outside the pills and the card closes it' ([UsageWidget.Native]::ClickClosesCard(200, 300, [UsageWidget.RECT[]]@($pillR, $inR), $false)) ''
 Check 'pinned card: a click on a pill or the card keeps it; while the menu is open or just closed none counts' (-not [UsageWidget.Native]::ClickClosesCard(1200, 840, [UsageWidget.RECT[]]@($pillR, $inR), $false) -and -not [UsageWidget.Native]::ClickClosesCard(1200, 500, [UsageWidget.RECT[]]@($pillR, $inR), $false) -and -not [UsageWidget.Native]::ClickClosesCard(200, 300, [UsageWidget.RECT[]]@($pillR, $inR), $true)) ''
+# The card opens and closes on a click only (owner request 2026-12-06): no pill opens it on hover, and an open card
+# never closes by itself; checked in all 3 widgets' sources.
+$clickOnly = @(foreach ($w in 'claude', 'codex', 'antigravity') { $t = Get-Content -Raw -Encoding UTF8 (Join-Path (Split-Path $Dir) "$w-usage-widget\$w-usage-widget.ps1"); ($t -notmatch 'Show-Card \(Get-PillBySender') -and ($t -notmatch 'HideTimer') -and ($t -notmatch 'LastPillHover') -and ($t -match 'CardPinned -and \$script:CardOwner -eq \$pp\) \{ \$script:CardPinned = \$false; Hide-Card \}') })
+Check 'click only: hovering a pill never opens the card, a 2nd click on it closes it, and it never closes by itself (all 3 widgets)' (($clickOnly -contains $false) -eq $false -and $clickOnly.Count -eq 3) ''
 # Strip version 2 placement: managed (main pill on a version 2 strip) -> Strip.Keep, never its own slot code;
 # otherwise the old placement. Get-KeptPosition and Get-TargetPosition are stubs here (no live strip is touched).
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-PillSpot', 'Test-PillManaged' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
