@@ -7,7 +7,7 @@
     on 127.0.0.1, no other network, nothing installed.
     Run it in Windows PowerShell 5.1 (it needs WPF):
         powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 [-Suite All|Claude|Codex|Antigravity]
-    -Suite runs one widget's suite (the shared checks always run). Exit the installed widget before running from a checkout.
+    -Suite runs one widget's suite (the shared checks always run). An installed, running widget can stay open (own app name, mutex and LOCALAPPDATA).
 #>
 param([ValidateSet('All', 'Claude', 'Codex', 'Antigravity')][string]$Suite = 'All')
 $ErrorActionPreference = 'Stop'
