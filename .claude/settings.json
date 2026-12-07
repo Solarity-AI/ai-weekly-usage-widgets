@@ -52,7 +52,30 @@
       "PowerShell(gh run view)",
       "PowerShell(gh run view *)",
       "PowerShell(gh run list)",
-      "PowerShell(gh run list *)"
+      "PowerShell(gh run list *)",
+      "Bash(sh tools/privacy-check.sh)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File tests/widget-release-update-test.ps1:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git grep:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh issue list:*)",
+      "PowerShell(sh tools/privacy-check.sh)",
+      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1)",
+      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File toolspackage.ps1)",
+      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File tests/widget-release-update-test.ps1 *)",
+      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File testswidget-release-update-test.ps1 *)",
+      "PowerShell(git rev-parse *)",
+      "PowerShell(git ls-files)",
+      "PowerShell(git ls-files *)",
+      "PowerShell(git grep *)",
+      "PowerShell(gh pr list)",
+      "PowerShell(gh pr list *)",
+      "PowerShell(gh issue list)",
+      "PowerShell(gh issue list *)",
+      "Bash(git branch --show-current)",
+      "PowerShell(git branch --show-current)"
     ],
     "deny": [
       "Read(./.env)",
@@ -103,7 +126,10 @@
       "Edit(./antigravity-usage-widget/antigravity-usage-widget.ps1)",
       "Edit(./antigravity-usage-widget/install.ps1)",
       "Edit(./antigravity-usage-widget/uninstall.ps1)",
-      "Edit(./antigravity-usage-widget/watchdog.ps1)"
+      "Edit(./antigravity-usage-widget/watchdog.ps1)",
+      "Edit(./claude-usage-widget/widget-release-update.ps1)",
+      "Edit(./codex-usage-widget/widget-release-update.ps1)",
+      "Edit(./antigravity-usage-widget/widget-release-update.ps1)"
     ]
   }
 }

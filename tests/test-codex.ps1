@@ -111,7 +111,7 @@ $before = @(Get-Content $calls).Count
 $x = RunP $ch5 $c5 @('-CodexCliPath', "`"$fakeCli`"", '-Force')
 $y = RunP $ch5 $c5 @('-CodexCliPath', "`"$fakeCli`"")
 Check 'QA-05 #93: no auth.json -> CLI reading reused from the 60 s cache' ($x.json.source -eq 'cli' -and $y.json.source -eq 'cache' -and $y.json.stale -eq $false -and @(Get-Content $calls).Count -eq $before + 1) "$($x.json.source) $($y.json.source) $($y.diag)"
-$z = RunP $ch5 $c5 @('-CodexCliPath', "`"$nope`"", '-TestNowUnix', ($nowU + 120))
+$z = RunP $ch5 $c5 @('-CodexCliPath', "`"$nope`"", '-TestNowUnix', ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 120))   # a fresh clock: $nowU is set minutes earlier on a loaded machine, which put this inside the 60 s cache
 Check 'QA-05 #93: CLI then fails -> last reading shown stale, not sign in needed' ($z.code -eq 2 -and $z.json.source -eq 'cache' -and $z.json.stale -eq $true) "$($z.code) $($z.json.source) $($z.diag)"
 
 $tok = $null; $err = $null
