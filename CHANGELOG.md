@@ -8,6 +8,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 **Added (Windows, macOS, Linux):** the menu ends with "by Solarity AI · solarityai.com", which opens the Solarity AI™ website; the macOS app's `--version` prints the same line and its About shows the copyright ([#333](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/333)).
 
+**Fixed (Windows):** after a weekly reset with no Claude use since, the widget showed no week or last week's share; the empty week now reads 0% used, "Resets after first use", and goes into the history ([#338](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/338)).
+
 **Fixed (macOS):** after a weekly reset with no Claude use since, the app kept showing last week's share; the empty week now reads 0% used, "resets after first use", and goes into the history ([#334](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/334)).
 
 **Fixed (Linux):** the same empty-week fix for the GNOME extension.

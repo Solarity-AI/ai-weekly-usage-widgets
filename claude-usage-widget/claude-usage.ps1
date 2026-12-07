@@ -192,6 +192,12 @@ function ConvertFrom-LiveUsage {
     $obs.fetched_at = Format-Iso $script:Now
     foreach ($p in $Json.PSObject.Properties) {
         $v = $p.Value
+        # After a reset with no use since, the API sends "seven_day": null (and "five_hour": null): nothing used yet and
+        # the next window starts with the first message. That is a 0% reading with no reset time, not a missing one (#338).
+        if ($null -eq $v -and ($p.Name -eq 'seven_day' -or $p.Name -eq 'five_hour')) {
+            if ($p.Name -eq 'seven_day') { $obs.weekly = New-Window 0 $script:WeekSeconds $null } else { $obs.session = New-Window 0 $script:SessionSeconds $null }
+            continue
+        }
         if ($null -eq $v -or -not ($v -is [psobject]) -or $v -is [string]) { continue }
         if ($null -eq $v.PSObject.Properties['utilization']) { continue }
         $secs = Get-KeyWindowSeconds $p.Name

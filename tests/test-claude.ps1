@@ -83,9 +83,13 @@ $src1 = Get-Content $Widget -Raw
 Check 'widget (source check): account_warning goes into the status box' ($src1 -match '\$d\.account_warning\) \{ \[void\]\$status\.Add') ''
 
 $r = Run @('-TestResponseFile', (Resp 'no7' ([ordered]@{ five_hour = [ordered]@{ utilization = 40; resets_at = '2026-11-13T01:00:00+00:00' }; seven_day = $null })), '-Force')
-Check 'missing weekly -> null (never the 5-hour value)' ($null -eq $r.json.weekly -and $r.json.session.used -eq 40 -and $r.raw.Contains('"scoped":[]')) $r.raw
+Check '#338: null weekly (empty week after a reset) -> 0% used, no reset time, never the 5-hour value' ($r.json.weekly.used -eq 0 -and $r.json.weekly.left -eq 100 -and $null -eq $r.json.weekly.resets_at -and $r.json.weekly.window_seconds -eq 604800 -and $r.json.session.used -eq 40 -and $r.raw.Contains('"scoped":[]')) $r.raw
+$r = Run @('-TestResponseFile', (Resp 'ab_null' ([ordered]@{ five_hour = $null; seven_day = $null })), '-Force')
+Check '#338: null five_hour and seven_day -> both 0% used, no limit reached' ($r.json.weekly.used -eq 0 -and $null -eq $r.json.weekly.resets_at -and $r.json.session.used -eq 0 -and $r.json.session.window_seconds -eq 18000 -and $r.json.limit_reached -eq $false) $r.raw
+$r = Run @('-TestResponseFile', (Resp 'abs_key' ([ordered]@{ five_hour = [ordered]@{ utilization = 40; resets_at = '2026-11-13T01:00:00+00:00' }; seven_day_opus = [ordered]@{ utilization = 5; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
+Check '#338: an absent seven_day key stays null (only an explicit null is 0%)' ($null -eq $r.json.weekly -and $r.json.session.used -eq 40) $r.raw
 $r = Run @('-TestResponseFile', (Resp 'zero' ([ordered]@{ five_hour = $null; seven_day = [ordered]@{ utilization = 0; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
-Check 'used 0 -> left 100, no session' ($r.json.weekly.left -eq 100 -and $null -eq $r.json.session -and $r.json.limit_reached -eq $false) ''
+Check 'used 0 -> left 100; null five_hour -> 0% session (#338)' ($r.json.weekly.left -eq 100 -and $r.json.session.used -eq 0 -and $r.json.limit_reached -eq $false) ''
 $r = Run @('-TestResponseFile', (Resp 'max' ([ordered]@{ seven_day = [ordered]@{ utilization = 100; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
 Check 'used 100 -> left 0, limit_reached' ($r.json.weekly.left -eq 0 -and $r.json.limit_reached -eq $true) ''
 $r = Run @('-TestResponseFile', (Resp 'smax' ([ordered]@{ five_hour = [ordered]@{ utilization = 100; resets_at = '2030-11-13T01:00:00+00:00' }; seven_day = [ordered]@{ utilization = 40; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
@@ -454,6 +458,11 @@ $six = @(1..6 | ForEach-Object { Get-LimitRowModel "Weekly $dotc Model $_" ([psc
 Check 'limit rows: 6 per-model limits -> 6 rows, none cut' ($six.Count -eq 6 -and @($six | Where-Object { $_.used_text -like '*% used' }).Count -eq 6) $six.Count
 Check 'card: every scoped limit becomes a row (no "+N more" cut)' ($srcW -match 'foreach \(\$s in @\(\$d\.scoped\)\) \{\s+if \(\$null -eq \$s\) \{ continue \}\s+\$mSamples' -and $srcW -notmatch '\+\{0\} more') ''
 Check 'reset line: past -> reset due; unknown -> nothing' ((Format-ResetLine '2026-11-01T00:00:00Z' $now) -like 'Reset due*' -and $null -eq (Format-ResetLine $null $now)) ''
+$lr0 = Get-LimitRowModel 'Weekly' ([pscustomobject]@{ used = 0; left = 100; window_seconds = 604800; resets_at = $null }) @() $now
+Check '#338: unused window with no reset time -> "Resets after first use"; unknown reset with use stays empty' ($lr0.reset -eq 'Resets after first use' -and $lr0.used_text -like '0*' -and $null -eq (Get-LimitRowModel 'Weekly' ([pscustomobject]@{ used = 30; left = 70; window_seconds = 604800; resets_at = $null }) @() $now).reset) ($lr0 | ConvertTo-Json -Compress)
+$l0 = New-Object System.Collections.ArrayList
+$z = [pscustomobject]@{ used = 0; left = 100; window_seconds = 604800; resets_at = $null }
+Check '#338: Add-WindowSample keeps an empty week with reset 0, dedups, never matches a real reset' ((Add-WindowSample $l0 1000000 $z) -and $l0[0].r -eq 0 -and -not (Add-WindowSample $l0 1000100 $z) -and @(Get-SameWindowSamples $l0 1790000000).Count -eq 0 -and -not (Add-WindowSample $l0 2000000 ([pscustomobject]@{ used = 30; left = 70; window_seconds = 604800; resets_at = $null }))) ''
 Check 'row labels match the card: weekly / session / per-model' ((Get-WindowLabel 'weekly' $null 604800 'claude') -eq "Weekly $dotc all models" -and (Get-WindowLabel 'weekly' $null 604800 'codex') -eq 'Weekly limit' -and (Get-WindowLabel 'session' $null 18000 'claude') -eq "Current session $dotc 5 hours" -and (Get-WindowLabel 'weekly' 'Fable' 604800 'claude') -eq "Weekly $dotc Fable") ''
 Check 'row labels: Antigravity names the Gemini pool, keeps a scoped name that names its window' ((Get-WindowLabel 'weekly' $null 604800 'antigravity') -eq "Gemini $dotc week" -and (Get-WindowLabel 'session' $null 18000 'antigravity') -eq "Gemini $dotc 5 hours" -and (Get-WindowLabel 'weekly' "Claude and GPT $dotc week" 604800 'antigravity') -eq "Claude and GPT $dotc week" -and (Get-WindowLabel 'session' "Claude and GPT $dotc 5 hours" 18000 'antigravity') -eq "Claude and GPT $dotc 5 hours") ''
 Check 'used share: "<1%" for a trace, whole numbers otherwise' ((Format-UsedShare 0.3) -eq '<1%' -and (Format-UsedShare 44.5) -eq '45%' -and (Format-UsedShare 0) -eq '0%') ''
