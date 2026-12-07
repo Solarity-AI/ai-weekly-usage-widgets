@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.11.0 (2026-12-07)
+
 **Changed (Windows):** the card opens only when you click a pill and closes when you click it again (or click anywhere outside); pointing at a pill no longer opens it, and an open card no longer closes by itself after 90 s.
 
 ## 1.10.0 (2026-12-05)
