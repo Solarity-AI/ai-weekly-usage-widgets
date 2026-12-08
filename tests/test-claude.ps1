@@ -383,17 +383,17 @@ Check 'pace box: first hour -> "Too early to tell" (gray); limit -> "Limit reach
 Check 'pace box: no pace -> no box' ($null -eq (Get-PaceSummary $null $nowP)) ''
 # No 5-hour session running (no reset time, or it passed): the session box still shows, gray, with the share used.
 $idleS = Get-IdleSessionSummary ([pscustomobject]@{ used = 0; left = 100; window_seconds = 18000; resets_at = $null }) $nowP
-Check 'session box: no session running -> "No session" box, gray, 5-hour label' ($null -ne $idleS -and $idleS.status -eq 'No session' -and $idleS.level -eq 'gray' -and $idleS.label -eq 'PACE THIS 5-HOUR SESSION' -and $idleS.text -like '0% used*next message') $(if ($idleS) { $idleS.text })
+Check 'session box: no session running -> "No session" box, gray, 5-hour label' ($null -ne $idleS -and $idleS.status -eq 'No session' -and $idleS.level -eq 'gray' -and $idleS.label -eq 'Pace this 5-hour session' -and $idleS.text -like '0% used*next message') $(if ($idleS) { $idleS.text })
 $pastS = Get-IdleSessionSummary ([pscustomobject]@{ used = 40; window_seconds = 18000; resets_at = $nowP.AddMinutes(-5).ToString('o') }) $nowP
 Check 'session box: reset already passed -> "No session" box' ($null -ne $pastS -and $pastS.status -eq 'No session') ''
 Check 'session box: a running session keeps its real pace (no idle box)' ($null -eq (Get-IdleSessionSummary ([pscustomobject]@{ used = 40; window_seconds = 18000; resets_at = $nowP.AddHours(2).ToString('o') }) $nowP) -and $null -eq (Get-IdleSessionSummary $null $nowP)) ''
 $srcW = Get-Content -Raw -Encoding UTF8 (Join-Path $Dir 'claude-usage-widget.ps1')
 Check 'card falls back to the idle session box when the session has no pace' ($srcW -match 'Get-IdleSessionSummary \$d\.session') ''
-Check 'pace box: weekly box is labelled for the week' ($sm.label -eq 'PACE THIS WEEK') $sm.label
+Check 'pace box: weekly box is labelled for the week' ($sm.label -eq 'Pace this week') $sm.label
 # 5-hour session box: 2.5 h of 5 gone, 90% used -> 36 %/h, runs out in 10/36 h (16.7 min), before the reset.
 $sesP = Get-PaceInfo ([pscustomobject]@{ used = 90; window_seconds = 18000; resets_at = '2026-11-12T02:30:00Z' }) @() $nowP
 $sesS = Get-PaceSummary $sesP $nowP
-Check 'session box: "Too fast", labelled 5-hour session, run-out time, session gone' ($sesS.label -eq 'PACE THIS 5-HOUR SESSION' -and $sesS.status -eq 'Too fast' -and $sesS.level -eq 'red' -and $sesP.runs_out -and [Math]::Abs($sesP.run_out_in_h - 10 / 36.0) -lt 1e-6 -and $sesS.text -match "^At this rate it runs out \w{3} \d\d:\d\d $dotc 90% used, 50% of the session gone$") "$($sesS.label) | $($sesS.text)"
+Check 'session box: "Too fast", labelled 5-hour session, run-out time, session gone' ($sesS.label -eq 'Pace this 5-hour session' -and $sesS.status -eq 'Too fast' -and $sesS.level -eq 'red' -and $sesP.runs_out -and [Math]::Abs($sesP.run_out_in_h - 10 / 36.0) -lt 1e-6 -and $sesS.text -match "^At this rate it runs out \w{3} \d\d:\d\d $dotc 90% used, 50% of the session gone$") "$($sesS.label) | $($sesS.text)"
 $sesSlow = Get-PaceSummary (Get-PaceInfo ([pscustomobject]@{ used = 20; window_seconds = 18000; resets_at = '2026-11-12T02:30:00Z' }) @() $nowP) $nowP
 Check 'session box: slow use -> "On pace" and still the finish time after the reset' ($sesSlow.status -eq 'On pace' -and $sesSlow.text -match "^At this rate it runs out \w{3} \d\d:\d\d, after the reset $dotc 20% used, 50% of the session gone$") $sesSlow.text
 $rl = Format-ResetLine '2026-11-15T12:00:00Z' $now

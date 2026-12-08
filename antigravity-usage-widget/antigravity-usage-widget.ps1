@@ -439,7 +439,7 @@ function Get-PaceSummary {
     $usedT = Format-UsedShare $Pace.used
     $week = ($Pace.window_h -gt 24)
     $period = $(if ($week) { 'the week' } else { 'the session' })
-    $label = $(if ($week) { 'PACE THIS WEEK' } else { ('PACE THIS {0}-HOUR SESSION' -f [Math]::Round($Pace.window_h)) })
+    $label = $(if ($week) { 'Pace this week' } else { ('Pace this {0}-hour session' -f [Math]::Round($Pace.window_h)) })
     $plain = ('{0} used {1} {2} of {3} gone' -f $usedT, $dot, $gone, $period)
     $s = [ordered]@{ label = $label; status = 'On pace'; level = 'green'; text = $plain
                      fill = [Math]::Min(1.0, [Math]::Max(0.0, $Pace.used / 100.0))
@@ -482,7 +482,7 @@ function Get-IdleSessionSummary {
     if ($null -ne $reset -and $reset -gt (ConvertTo-UtcTime $Now)) { return $null }   # a running session has a real pace
     $used = 100.0 - $left
     return [pscustomobject][ordered]@{
-        label = ('PACE THIS {0}-HOUR SESSION' -f $hours); status = 'No session'; level = 'gray'
+        label = ('Pace this {0}-hour session' -f $hours); status = 'No session'; level = 'gray'
         text = ('{0} used {1} a new {2}-hour session starts with your next message' -f (Format-UsedShare $used), $dot, $hours)
         fill = [Math]::Min(1.0, [Math]::Max(0.0, $used / 100.0)); marker = 0.0 }
 }
@@ -2095,7 +2095,7 @@ $script:PillXaml = @'
       </Grid>
       <StackPanel VerticalAlignment="Center">
         <TextBlock x:Name="Hero" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="16" FontWeight="SemiBold" Margin="0,-3,0,0"><Run x:Name="HeroNum" Text="..."/><Run x:Name="HeroPct" FontSize="10.5" FontWeight="Normal" Text=""/><Run x:Name="HeroTag" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="10" FontWeight="Normal" Text=""/></TextBlock>
-        <TextBlock x:Name="Sub" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="10" Margin="0,-3,0,0" Text=""/>
+        <TextBlock x:Name="Sub" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="11" Margin="0,-3,0,0" Text=""/>
       </StackPanel>
     </StackPanel>
   </Border>
@@ -2261,6 +2261,9 @@ $script:CardXaml = @'
           <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
             <TextBlock x:Name="CardHero" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="56" FontWeight="SemiBold" Text="..." VerticalAlignment="Bottom" TextOptions.TextFormattingMode="Ideal"/>
             <TextBlock x:Name="CardHeroLabel" Text="used this week" FontSize="17" Margin="10,0,0,11" VerticalAlignment="Bottom"/>
+            <Border x:Name="HeroVerdict" CornerRadius="14" BorderThickness="1" Padding="12,3,12,4" Margin="14,0,0,6" VerticalAlignment="Bottom" Visibility="Collapsed">
+              <TextBlock x:Name="HeroVerdictText" FontSize="17" FontWeight="SemiBold"/>
+            </Border>
           </StackPanel>
           <StackPanel x:Name="HeroLines"/>
           <Border x:Name="StatusBar" CornerRadius="8" BorderThickness="1" Padding="12,8,12,10" Margin="0,12,0,0" Visibility="Collapsed">
@@ -2283,7 +2286,7 @@ $script:CardXaml = @'
               <StackPanel>
                 <DockPanel>
                   <TextBlock x:Name="PaceStatus" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="PaceLabel" Text="PACE THIS WEEK" FontSize="14.7" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PaceLabel" Text="Pace this week" FontSize="14.7" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Border x:Name="PaceBarHost" Margin="0,8,0,0"/>
                 <TextBlock x:Name="PaceText" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0"/>
@@ -2293,7 +2296,7 @@ $script:CardXaml = @'
               <StackPanel>
                 <DockPanel>
                   <TextBlock x:Name="SessionPaceStatus" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="SessionPaceLabel" Text="PACE THIS 5-HOUR SESSION" FontSize="14.7" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="SessionPaceLabel" Text="Pace this 5-hour session" FontSize="14.7" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Border x:Name="SessionPaceBarHost" Margin="0,8,0,0"/>
                 <TextBlock x:Name="SessionPaceText" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0"/>
@@ -2302,7 +2305,7 @@ $script:CardXaml = @'
           </Grid>
           <StackPanel x:Name="PaceDetails" Margin="0,16,0,0" Visibility="Collapsed">
             <Border x:Name="PaceDetailsHeader" CornerRadius="6" BorderThickness="3,0,0,0" Padding="10,4,10,5">
-              <TextBlock x:Name="PaceDetailsTitle" Text="PACE BREAKDOWN" FontSize="14.7" FontWeight="SemiBold"/>
+              <TextBlock x:Name="PaceDetailsTitle" Text="Pace breakdown" FontSize="14.7" FontWeight="SemiBold"/>
             </Border>
             <StackPanel x:Name="PaceLines" Margin="0,4,0,0"/>
           </StackPanel>
@@ -2310,7 +2313,7 @@ $script:CardXaml = @'
         <StackPanel x:Name="RightCol" Grid.Row="1" Grid.Column="0" Margin="0,16,0,0">
           <Border x:Name="LimitsHeader" CornerRadius="6" BorderThickness="3,0,0,0" Padding="10,4,10,5" Visibility="Collapsed">
             <Grid>
-              <TextBlock x:Name="LimitsTitle" Text="LIMITS" FontSize="14.7" FontWeight="SemiBold"/>
+              <TextBlock x:Name="LimitsTitle" Text="Limits" FontSize="14.7" FontWeight="SemiBold"/>
               <TextBlock x:Name="LimitsNote" FontSize="14.7" HorizontalAlignment="Right"/>
             </Grid>
           </Border>
@@ -2318,7 +2321,7 @@ $script:CardXaml = @'
           <StackPanel x:Name="ChartPanel" Margin="0,16,0,0" Visibility="Collapsed">
             <Border x:Name="ChartHeader" CornerRadius="6" BorderThickness="3,0,0,0" Padding="10,4,10,5">
               <Grid>
-                <TextBlock x:Name="ChartTitle" Text="THIS WEEK" FontSize="14.7" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ChartTitle" Text="This week" FontSize="14.7" FontWeight="SemiBold"/>
                 <TextBlock x:Name="ChartLegend" HorizontalAlignment="Right" FontSize="14.7" VerticalAlignment="Center"/>
               </Grid>
             </Border>
@@ -3137,10 +3140,12 @@ function Add-LimitRow {
 }
 
 function Set-SectionHeader {
-    # A tinted section header in the product's accent: a soft accent band, a 3-DIP accent stripe, accent text.
+    # A plain section header: the label in the product's accent text (4.5:1 or more) over a hairline, no band, so the
+    # numbers under it lead and the header only marks where a section starts.
     param($Border, $Text, $Theme)
-    $Border.Background = $Theme.headerTintB
-    $Border.BorderBrush = $Theme.accentB
+    $Border.Background = [Windows.Media.Brushes]::Transparent
+    $Border.BorderBrush = $Theme.lineB
+    $Border.BorderThickness = '0,0,0,1'; $Border.Padding = '0,4,0,5'; $Border.CornerRadius = '0'
     $Text.Foreground = $Theme.headerTextB
 }
 
@@ -3262,11 +3267,23 @@ function Update-Chart {
         [Windows.Controls.Canvas]::SetLeft($tb, [double]$dl.x - 30); [Windows.Controls.Canvas]::SetTop($tb, 1)
         [void]$ui.ChartDays.Children.Add($tb)
     }
-    # "100%" at the top left: the chart's scale.
-    $sc = New-TextBlock '100%' 13 $T.dimB
-    $sc.TextWrapping = 'NoWrap'; $sc.Opacity = 0.85
-    [Windows.Controls.Canvas]::SetLeft($sc, 5); [Windows.Controls.Canvas]::SetTop($sc, 2)
-    [void]$ui.Chart.Children.Add($sc)
+    # The scale at the top left ("100%") and on the 25/50/75% gridlines, so a point on the line reads as a share.
+    foreach ($tk in @(@('100%', 2.0), @('75%', ($H * 0.25 - 17)), @('50%', ($H * 0.5 - 17)), @('25%', ($H * 0.75 - 17)))) {
+        if ([double]$tk[1] -lt 0) { continue }
+        $sc = New-TextBlock $tk[0] 13 $T.dimB
+        $sc.TextWrapping = 'NoWrap'; $sc.Opacity = 0.85
+        [Windows.Controls.Canvas]::SetLeft($sc, 5); [Windows.Controls.Canvas]::SetTop($sc, [double]$tk[1])
+        [void]$ui.Chart.Children.Add($sc)
+    }
+    # Now: a dotted line at the current time, so the part of the week still ahead is plain.
+    $nx = [double]$Geo.now[0]
+    if ($nx -gt 1 -and $nx -lt $W - 4) {
+        $nl = New-Object Windows.Shapes.Line
+        $nl.X1 = $nx; $nl.X2 = $nx; $nl.Y1 = 0; $nl.Y2 = $H
+        $nl.Stroke = $T.dimB; $nl.StrokeThickness = 1.4
+        $nl.StrokeDashArray = New-Object Windows.Media.DoubleCollection (, [double[]]@(1, 2))
+        [void]$ui.Chart.Children.Add($nl)
+    }
     # Soft area under the "used" line, fading to transparent.
     $lc = [Windows.Media.ColorConverter]::ConvertFromString($script:Themes[$T.name][$LevelKey + 'Hi'])
     $area = New-Object Windows.Shapes.Polygon
@@ -3385,7 +3402,7 @@ function Update-View {
             foreach ($p in @($script:Pills)) { Update-PillVisual $p }
             $ui.CardHero.Text = $st.hero; $ui.CardHero.Foreground = $T.grayB; $ui.CardHero.Opacity = 1.0
             $ui.CardHeroLabel.Text = $(if ($script:Refreshing) { "reading $($script:ProductName) usage..." } else { 'used this week' })
-            foreach ($n in 'PlanBadge', 'PaceBox', 'SessionPaceBox', 'ChartPanel', 'PaceDetails', 'LimitsHeader') { $ui[$n].Visibility = 'Collapsed' }
+            foreach ($n in 'PlanBadge', 'PaceBox', 'SessionPaceBox', 'ChartPanel', 'PaceDetails', 'LimitsHeader', 'HeroVerdict') { $ui[$n].Visibility = 'Collapsed' }
             $ui.StatusText.Text = (@($script:CollectorFailure, $script:SettingsError) | Where-Object { $_ }) -join [Environment]::NewLine
             $ui.StatusLabel.Text = $(if ($script:CollectorFailure) { 'NO READING YET' } else { 'CHECK THIS' })
             Set-BoxColors $ui.StatusBar $T.pace.amber $ui.StatusLabel $ui.StatusText
@@ -3437,6 +3454,15 @@ function Update-View {
         $ui.CardHeroLabel.Text = $(if ($bind.kind -eq 'session') { ('used in this {0}-hour session' -f [Math]::Round([double]$bind.window.window_seconds / 3600.0)) }
                                    elseif ($null -eq $left) { 'no weekly reading yet' }
                                    elseif ($tag -eq 'claude') { "used this week $dot all models" } elseif ($tag -eq 'antigravity') { "used this week $dot Gemini" } else { 'used this week' })
+        # The verdict beside the hero: the pace status of the limit the hero shows ("On pace", "Too fast"), in its pace
+        # colours, so the card answers "am I OK?" at the first look. None for stale data or without a pace reading.
+        $hv = $(if ($stale) { $null } elseif ($bind.kind -eq 'session') { Get-PaceSummary $sp $now } else { Get-PaceSummary $wp $now })
+        if ($null -ne $hv -and $hv.status) {
+            $hp = $T.pace[$hv.level]
+            $ui.HeroVerdict.Background = $hp.bg; $ui.HeroVerdict.BorderBrush = $hp.edge
+            $ui.HeroVerdictText.Text = $hv.status; $ui.HeroVerdictText.Foreground = $hp.status
+            $ui.HeroVerdict.Visibility = 'Visible'
+        } else { $ui.HeroVerdict.Visibility = 'Collapsed' }
         if ($d.plan) {
             $ui.PlanText.Text = (Get-Culture).TextInfo.ToTitleCase(([string]$d.plan).ToLowerInvariant())
             $ui.PlanBadge.Visibility = 'Visible'

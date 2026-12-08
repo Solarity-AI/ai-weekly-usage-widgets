@@ -58,13 +58,18 @@ scripts are generated from it by `tools/sync.ps1`.
 
 - **Accent as text:** section titles use the accent mixed toward white (dark) or black (light) until it reaches 5:1
   against the card (`Get-AccentText`); a test checks all 3 accents reach 4.5:1 on both themes.
-- **Section headers:** a solid band of the accent mixed into the card (18% dark, 28% light; a red-to-pink accent hue
-  is turned to orange 24 degrees first, `Get-HeaderTint`), a 3-DIP accent stripe on the left, text at 4.5:1 or more.
+- **Section headers (Windows):** a plain sentence-case label in the accent text (4.5:1 or more) over a 1-DIP hairline,
+  no band, so the numbers under it lead (`Set-SectionHeader`). The text's contrast is still
+  computed against the old band colour (`Get-HeaderTint`), which keeps it at 4.5:1 or more on the card too.
+- **Hero verdict (Windows):** beside the share used, the pace status of the limit it shows ("On pace", "Too fast") in a
+  capsule with that pace box's colours, 17 DIP semibold; none for stale data.
+- **Chart scale (Windows):** "100%" at the top left and 25/50/75% over their gridlines; a dotted line marks now.
 - **Chart reset label:** above the plot, right-aligned over the reset line, never on the lines.
 - **Bars:** 8 DIP, a gradient within the level colour; the share used sits in a chip tinted with the level colour.
 - **Never pink or magenta** (no #F472B6, #F43F5E, rose or fuchsia), and no purple-to-blue gradients.
 - **Type:** Segoe UI. Card title 20 DIP semibold (15 pt); share used 56 DIP; limit labels 16 DIP; body text at least
-  14.7 DIP (11 pt); section titles 14.7 DIP semibold capitals.
+  14.7 DIP (11 pt); section titles 14.7 DIP semibold, sentence case (capitals on
+  macOS and GNOME). Pill: the share 16 DIP, its sub-text 11 DIP.
 - **Shape:** card radius 12, padding 22 × 16, a soft shadow; pace boxes and the chart frame radius 8, section headers 6, chips a full capsule.
 - **Contrast:** text at least 4.5:1 in both themes.
 - **Motion:** none.
