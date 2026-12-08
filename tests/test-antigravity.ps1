@@ -63,12 +63,22 @@ $async = $ps.BeginInvoke()
 # A loopback port with nothing listening on it (the language server that wrote an old hub file is gone).
 $t = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $t.Start(); $deadPort = $t.LocalEndpoint.Port; $t.Stop()
 
-function New-Hub([string]$HubDir, [int]$HubPort, [string]$HubToken, [int]$AgeMinutes = 0) {
+# A running process named like Antigravity's language server (a renamed copy of powershell.exe that sleeps), so a
+# hub file can name a live session's pid; a pid nobody runs stands for a closed session.
+$lsExe = Join-Path $Root 'language_server.exe'
+Copy-Item (Join-Path $PSHOME 'powershell.exe') $lsExe
+$lsProc = Start-Process -FilePath $lsExe -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 900' -WindowStyle Hidden -PassThru
+$lsPid = $lsProc.Id
+$deadPid = 4194300   # above the highest pid Windows hands out
+function New-Hub([string]$HubDir, [int]$HubPort, [string]$HubToken, [int]$AgeMinutes = 0, $HubPid = $lsPid) {
     if (-not (Test-Path $HubDir)) { [void](New-Item -ItemType Directory -Path $HubDir -Force) }
     $f = Join-Path $HubDir "hub_$HubPort.json"
-    [IO.File]::WriteAllText($f, ('{{"pid":1,"httpsPort":{0},"httpPort":{1},"csrfToken":"{2}","lsVersion":"0.0.0-test"}}' -f ($HubPort - 1), $HubPort, $HubToken), $utf8)
+    $pidPart = $(if ($null -ne $HubPid) { '"pid":{0},' -f $HubPid } else { '' })
+    [IO.File]::WriteAllText($f, ('{{{3}"httpsPort":{0},"httpPort":{1},"csrfToken":"{2}","lsVersion":"0.0.0-test"}}' -f ($HubPort - 1), $HubPort, $HubToken, $pidPart), $utf8)
     (Get-Item $f).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-$AgeMinutes)
 }
+# A free loopback port that is not this test's fake server (each closed session's hub file has its own).
+function Get-FreePort { $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop(); $p }
 # Exit code, JSON and UTF-8 stderr, read the way the widget reads them; the raw text too, for the token checks.
 function RunP([string]$HubDir, [string]$CachePath, [string[]]$Extra) {
     $psi = New-Object Diagnostics.ProcessStartInfo (Join-Path $PSHOME 'powershell.exe'), ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Diagnostics -DaemonDir "{1}" -CachePath "{2}" {3}' -f (Join-Path $Dir 'antigravity-usage.ps1'), $HubDir, $CachePath, ($Extra -join ' '))
@@ -109,9 +119,32 @@ try {
     $h3 = Join-Path $Root 'hub-oldtoken'
     New-Hub $h3 $port $token 30
     $f3 = Join-Path $h3 'hub_9.json'
-    [IO.File]::WriteAllText($f3, ('{{"pid":1,"httpPort":{0},"csrfToken":"fixture-token-from-before-a-restart"}}' -f $port), $utf8)
+    [IO.File]::WriteAllText($f3, ('{{"pid":{1},"httpPort":{0},"csrfToken":"fixture-token-from-before-a-restart"}}' -f $port, $lsPid), $utf8)
     $d = Keep (RunP $h3 (Join-Path $Root 'c3\usage-cache.json') @('-Force'))
     Check 'stale hub: a 401 (old CSRF token) is skipped, never sign in needed' ($d.code -eq 0 -and $d.json.source -eq 'live' -and $d.diag -match 'http_calls=2' -and $null -eq $d.json.error) "$($d.code) $($d.diag)"
+
+    # 2b) hub files of closed sessions (#389): their pid no longer runs a language server, so no HTTP call is made
+    $h8 = Join-Path $Root 'hub-8-closed'
+    1..8 | ForEach-Object { New-Hub $h8 (Get-FreePort) $token $_ $deadPid }
+    $z = Keep (RunP $h8 (Join-Path $Root 'c8\usage-cache.json') @('-Force'))
+    Check 'TC-377: Antigravity closed, 8 old hub files -> no HTTP call, antigravity_closed' ($z.code -eq 3 -and $z.json.error.code -eq 'antigravity_closed' -and $z.diag -match 'http_calls=0' -and $z.diag -match 'hub_files=8' -and $z.diag -match 'closed_sessions=8') "$($z.code) $($z.json.error.code) $($z.diag)"
+    $h9 = Join-Path $Root 'hub-live-oldest'
+    1..7 | ForEach-Object { New-Hub $h9 (Get-FreePort) $token $_ $deadPid }
+    New-Hub $h9 $port $token 60
+    $y = Keep (RunP $h9 (Join-Path $Root 'c9\usage-cache.json') @('-Force'))
+    Check 'TC-379: the live hub file behind 7 newer closed ones is read with 1 HTTP call' ($y.code -eq 0 -and $y.json.source -eq 'live' -and $y.diag -match 'http_calls=1') "$($y.code) $($y.diag)"
+    $h10 = Join-Path $Root 'hub-port-reused'
+    New-Hub $h10 $port $token 0 $deadPid   # a closed session's port now answered by another program
+    $x = Keep (RunP $h10 (Join-Path $Root 'c10\usage-cache.json') @('-Force'))
+    Check 'TC-381: a closed session whose port another program answers -> antigravity_closed, no call' ($x.code -eq 3 -and $x.json.error.code -eq 'antigravity_closed' -and $x.diag -match 'http_calls=0') "$($x.code) $($x.json.error.code) $($x.diag)"
+    $h11 = Join-Path $Root 'hub-pid-reused'
+    New-Hub $h11 $port $token 0 $PID   # Windows gave the old pid to another program (this test's PowerShell)
+    $w = Keep (RunP $h11 (Join-Path $Root 'c11\usage-cache.json') @('-Force'))
+    Check 'TC-383: a closed session whose pid now runs another program is skipped, no call' ($w.code -eq 3 -and $w.diag -match 'http_calls=0') "$($w.code) $($w.diag)"
+    $h12 = Join-Path $Root 'hub-no-pid'
+    New-Hub $h12 $port $token 0 $null
+    $v = Keep (RunP $h12 (Join-Path $Root 'c12\usage-cache.json') @('-Force'))
+    Check 'hub file without a pid (older Antigravity) is still tried' ($v.code -eq 0 -and $v.json.source -eq 'live' -and $v.diag -match 'http_calls=1') "$($v.code) $($v.diag)"
 
     # 3) Antigravity closed: no hub file answers
     $h4 = Join-Path $Root 'hub-closed'; New-Hub $h4 $deadPort $token
@@ -140,6 +173,7 @@ try {
     Check 'token: never on stdout or stderr (all runs), never in the cache' (-not $outText.Contains($token) -and -not $outText.Contains('fixture-old-token') -and -not $outText.Contains('fixture-token-from-before') -and -not $cacheText.Contains($token) -and $cacheText.Length -gt 0 -and -not $cacheText.Contains('csrf')) "out=$($outText.Length) chars, cache=$($cacheText.Length) chars"
     Check 'token: the request log saw the right token without recording it' (-not ([IO.File]::ReadAllText($reqLog)).Contains($token)) ''
 } finally {
+    try { Stop-Process -Id $lsPid -Force -ErrorAction Stop } catch { }
     $listener.Stop()
     try { [void]$ps.EndInvoke($async) } catch { }
     $ps.Dispose()
