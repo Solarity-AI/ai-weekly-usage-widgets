@@ -843,6 +843,14 @@ $nr = @{
     'antigravity_closed' = (Get-NoReadingText ([pscustomobject]@{ error = [pscustomobject]@{ code = 'antigravity_closed' } }) $null) }
 Check 'no reading: rate limit, sign-in, outage, offline and timeout each named; none says unavailable' ($nr['http_429'] -match 'rate limited' -and $nr['auth_expired'] -match 'sign in' -and $nr['http_503'] -match 'retrying' -and $nr['network'] -match 'offline' -and $nr['timeout'] -match 'retrying' -and $nr['antigravity_closed'] -eq 'open Antigravity' -and @($nr.Values | Where-Object { $_ -match 'unavailable' -or -not $_ }).Count -eq 0) (($nr.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; ')
 
+# ---- an old reading: the pill's short line says how old it is, so dimmed numbers never pass for current ones
+foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-StaleSubText', 'Format-Age', 'ConvertTo-UtcTime' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
+$stNow = [DateTime]::new(2026, 12, 7, 18, 0, 0, [DateTimeKind]::Utc)
+$stOld = Get-StaleSubText ([pscustomobject]@{ fetched_at = '2026-12-07T15:00:00Z' }) $stNow
+$stNew = Get-StaleSubText ([pscustomobject]@{ fetched_at = '2026-12-07T17:59:40Z' }) $stNow
+$stNone = Get-StaleSubText ([pscustomobject]@{ fetched_at = $null }) $stNow
+Check 'old reading: the pill says how old it is (3 h), nothing for a fresh one or one with no time' ($stOld -match '^old .* 3h 0m ago$' -and $stNew -eq '' -and $stNone -eq '') "old=$stOld new=$stNew none=$stNone"
+
 # ---- settings.json reloads live: a hand edit applies at the next refresh; a broken edit keeps the last good settings
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-SettingsStamp', 'Read-SettingsFile', 'Update-SettingsFromFile', 'Save-Settings' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
 $rlDir = Join-Path $Root 'reload'; [void](New-Item -ItemType Directory -Path $rlDir -Force)

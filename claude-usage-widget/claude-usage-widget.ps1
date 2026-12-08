@@ -3347,6 +3347,16 @@ function Update-PillVisual {
     [Windows.Automation.AutomationProperties]::SetName($ui.Pill, $st.a11y)
 }
 
+function Get-StaleSubText {
+    # The pill's short line for an old reading: dimmed numbers alone looked current, so it says how old they are.
+    param($Data, $Now = [DateTime]::UtcNow)
+    if ($null -eq $Data -or -not $Data.fetched_at) { return '' }
+    $age = Format-Age $Data.fetched_at $Now
+    if ($age -eq 'unknown time') { return 'old reading' }
+    if ($age -eq 'just now') { return '' }
+    return 'old ' + [char]0x00B7 + ' ' + $age
+}
+
 function Get-NoReadingText {
     # The pill's short line when there is no reading to show: why, and what happens next. Never a bare
     # "unavailable", which looks broken when the widget is only waiting (rate limit, sign-in, slow collector).
@@ -3401,7 +3411,8 @@ function Update-View {
             $script:PillState = $st
             foreach ($p in @($script:Pills)) { Update-PillVisual $p }
             $ui.CardHero.Text = $st.hero; $ui.CardHero.Foreground = $T.grayB; $ui.CardHero.Opacity = 1.0
-            $ui.CardHeroLabel.Text = $(if ($script:Refreshing) { "reading $($script:ProductName) usage..." } else { 'used this week' })
+            # No reading at all: never "used this week" over a placeholder, which reads as a broken number.
+            $ui.CardHeroLabel.Text = $(if ($script:Refreshing) { "reading $($script:ProductName) usage..." } elseif ($script:CollectorFailure) { 'no reading yet' } else { 'waiting for the first reading' })
             foreach ($n in 'PlanBadge', 'PaceBox', 'SessionPaceBox', 'ChartPanel', 'PaceDetails', 'LimitsHeader', 'HeroVerdict') { $ui[$n].Visibility = 'Collapsed' }
             $ui.StatusText.Text = (@($script:CollectorFailure, $script:SettingsError) | Where-Object { $_ }) -join [Environment]::NewLine
             $ui.StatusLabel.Text = $(if ($script:CollectorFailure) { 'NO READING YET' } else { 'CHECK THIS' })
@@ -3441,6 +3452,10 @@ function Update-View {
         elseif (-not $stale -and $bind.kind -eq 'weekly' -and $script:Settings.pill -eq 'budget' -and $null -ne $budget) {
             $subRight = ('today {0} of {1}%' -f (Format-Share $budget.used_today), (Format-Share $budget.budget))
             if ($budget.over) { $st.subBrush = $T.warnB }
+        }
+        if ($stale -and -not $needsSignIn -and $null -ne $weekly) {
+            $oldText = Get-StaleSubText $d $now
+            if ($oldText) { $subRight = $oldText; $st.subBrush = $T.warnB }
         }
         if ($script:Refreshing -and $script:ManualRefresh) { $subRight = 'refreshing' + [char]0x2026; $st.subBrush = $T.pillDimB }
         $st.sub = $subRight
