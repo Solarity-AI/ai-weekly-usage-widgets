@@ -9,7 +9,7 @@ A native menu-bar version of the Claude widget for macOS 13 or later. It shows a
 
 Notifications fire at 75% and 90% of the week used, when the limit is reached, and when you are on track to run out before the reset.
 
-Codex is Windows-only for now.
+Codex and Antigravity are Windows-only for now; the GNOME top-bar extension covers all 3 on Linux.
 
 ## Requirements
 
