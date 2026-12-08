@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Fixed (Windows):** with Antigravity closed, the Antigravity widget called every port an earlier Antigravity session had used, so a refresh took 15 to 18 s on a PC with 8 old sessions and could say "returned HTTP 404" when another program had taken a port; it now skips sessions whose language server is gone, without a call ([#389](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/389)).
+
 **Changed (Windows):** the details card fills the whole screen above the taskbar (was 80% × 80%), with text and spacing 10% larger, so it reads more easily and the chart and limit rows get more room.
 
 **Added (Windows, macOS, Linux):** the menu ends with "by Solarity AI · solarityai.com", which opens the Solarity AI™ website; the macOS app's `--version` prints the same line and its About shows the copyright ([#333](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/333)).

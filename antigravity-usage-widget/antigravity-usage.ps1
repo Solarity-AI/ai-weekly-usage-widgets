@@ -6,8 +6,9 @@
 
 .DESCRIPTION
     Antigravity's local language server writes %USERPROFILE%\.gemini\antigravity\daemon\hub_<port>.json
-    (pid, httpPort, httpsPort, csrfToken, lsVersion) while Antigravity runs. Old files can stay behind, so each
-    one is tried, newest first, until one answers:
+    (pid, httpPort, httpsPort, csrfToken, lsVersion) while Antigravity runs. Old files stay behind after a session
+    closes: a file whose pid is no longer a running language_server process is skipped without a call, and the
+    rest are tried, newest first, until one answers:
         POST http://127.0.0.1:<httpPort>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary
         headers Content-Type: application/json, Connect-Protocol-Version: 1, X-Codeium-Csrf-Token: <csrfToken>
         body    {"metadata":{"ideName":"antigravity"}}   (5 s timeout)
@@ -55,6 +56,7 @@ $script:CacheTtlSeconds = 60
 $script:TimeoutMs       = 5000
 $script:HttpCalls       = 0
 $script:HubFiles        = 0
+$script:ClosedSessions  = 0                                          # hub files whose language server is gone
 $script:Warnings        = New-Object System.Collections.ArrayList   # one line each on stderr as "warn: ..."; the widget logs them
 $script:CacheResult     = 'none'
 $script:Inv             = [Globalization.CultureInfo]::InvariantCulture
@@ -245,8 +247,18 @@ function Read-SharedText {
     } finally { $fs.Dispose() }
 }
 
+function Test-LanguageServerRunning {
+    # A hub file outlives its session and Windows reuses process ids, so only a running language_server process
+    # counts. Calling a closed session's port costs seconds and can reach another program that took the port.
+    param([int]$ProcessId)
+    if ($ProcessId -le 0) { return $false }
+    $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    return ($null -ne $p -and $p.ProcessName -like 'language_server*')
+}
+
 function Get-HubList {
-    # Usable hub files, newest first: @{ name; port; token }. A damaged file is skipped with a warning naming it only.
+    # Usable hub files, newest first: @{ name; port; token }. A damaged file is skipped with a warning naming it only;
+    # a file whose pid no longer runs a language server (a closed session) is skipped without a call.
     param([string]$Dir)
     $list = New-Object System.Collections.ArrayList
     $files = @(Get-ChildItem -LiteralPath $Dir -Filter 'hub_*.json' -File -ErrorAction SilentlyContinue |
@@ -262,6 +274,9 @@ function Get-HubList {
             -not ($token -is [string]) -or $token -notmatch '^[\x21-\x7E]{8,256}$') {
             Add-Warning "hub file $($f.Name) incomplete, skipped"; continue
         }
+        # A file without a pid (an older Antigravity) is still tried.
+        $hubPid = ConvertTo-Number (Get-Prop $j 'pid')
+        if ($null -ne $hubPid -and ($hubPid -gt [int]::MaxValue -or -not (Test-LanguageServerRunning ([int]$hubPid)))) { $script:ClosedSessions++; continue }
         [void]$list.Add(@{ name = $f.Name; port = [int]$port; token = $token })
     }
     return $list
@@ -440,7 +455,7 @@ function Write-Result {
     $stderr = [Console]::OpenStandardError()
     $lines = @($script:Warnings | ForEach-Object { "warn: $_" })
     if ($Diagnostics) {
-        $lines += ("diag: http_calls=$($script:HttpCalls) hub_files=$($script:HubFiles) cache=$($script:CacheResult) source=$($Output.source) status=$($Output.status) exit=$Code")
+        $lines += ("diag: http_calls=$($script:HttpCalls) hub_files=$($script:HubFiles) closed_sessions=$($script:ClosedSessions) cache=$($script:CacheResult) source=$($Output.source) status=$($Output.status) exit=$Code")
     }
     if ($lines.Count -gt 0) {
         $eb = $script:Utf8NoBom.GetBytes((($lines -join "`n") + "`n"))
