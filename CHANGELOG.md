@@ -4,6 +4,7 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+- **Changed (Windows):** an old reading no longer passes for a current one: the pill's short line says how old it is ("old · 3h 0m ago"), in the warning colour.
 **Changed (Windows):** the card says its verdict ("On pace", "Too fast") in a coloured capsule beside the share used; section headers are plain labels over a hairline; the weekly chart labels 25/50/75% and marks now; the pill's small line is 11 DIP (was 10).
 
 **Fixed (Windows):** with Antigravity closed, the Antigravity widget called every port an earlier Antigravity session had used, so a refresh took 15 to 18 s on a PC with 8 old sessions and could say "returned HTTP 404" when another program had taken a port; it now skips sessions whose language server is gone, without a call ([#389](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/389)).
