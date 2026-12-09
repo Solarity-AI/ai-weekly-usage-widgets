@@ -1,6 +1,6 @@
 ﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
 # SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
-# The overview plugs into the family card. Seat details use its limit bars and burn-up renderer.
+# The overview plugs into the family card. Seat details reuse its limit rows and burn-up renderer.
 function Test-PantheonFresh {
     param($Seat, [double]$NowUnix)
     return ($null -ne $Seat -and -not $Seat.stale -and $null -ne $Seat.weekly -and
@@ -51,18 +51,22 @@ function New-PantheonAction {
     return $button
 }
 
-function New-PantheonChip {
-    param([string]$Text, $Foreground, $Background)
-    $chip = New-Object Windows.Controls.Border
-    $chip.Background = $Background; $chip.Padding = '10,2,10,3'; $chip.CornerRadius = 12
-    $chip.HorizontalAlignment = 'Left'; $chip.VerticalAlignment = 'Center'
-    $chip.Child = New-TextBlock $Text 14.7 $Foreground 'SemiBold'
-    return $chip
+function Format-PantheonAge {
+    param($Read, $Now)
+    if ($null -eq $Read) { return 'No reading' }
+    return (Format-Age ([DateTimeOffset]::FromUnixTimeSeconds([long]$Read).UtcDateTime) $Now)
+}
+
+function New-PantheonPercent {
+    param($Used, $T)
+    $level = if ($null -ne $Used) { Get-LevelKey (100.0 - $Used) } else { 'gray' }
+    $text = if ($null -ne $Used) { Format-UsedShare $Used } else { '—' }
+    return (New-TextBlock $text 18 $T[$level + 'ChipB'] 'SemiBold')
 }
 
 function New-PantheonGrid {
     $grid = New-Object Windows.Controls.Grid
-    foreach ($weight in @(2.1, 2.15, 1.15, 1.35, 1.65, 1.15, 0.2)) {
+    foreach ($weight in @(2.6, 1.7, 0.95, 0.95, 1.35, 1.45, 1.6, 0.2)) {
         $col = New-Object Windows.Controls.ColumnDefinition
         $col.Width = New-Object Windows.GridLength($weight, 'Star')
         [void]$grid.ColumnDefinitions.Add($col)
@@ -78,67 +82,58 @@ function Add-PantheonCell {
 }
 
 function Add-PantheonRow {
-    param($HostPanel, $Seat, $T, [bool]$Fresh, [bool]$Narrow, $Now)
-    $name = New-Object Windows.Controls.StackPanel
-    [void]$name.Children.Add((New-TextBlock $Seat.name 17 $T.fgB 'SemiBold'))
-    [void]$name.Children.Add((New-TextBlock $Seat.machine 14.7 $T.dimB))
-    $usage = New-Object Windows.Controls.StackPanel
-    $usage.Margin = '0,0,20,0'
-    $read = Format-PantheonTime $Seat.lastRead 'HH:mm'
-    if ($Fresh) {
-        $level = Get-LevelKey (100.0 - $Seat.weekly)
-        [void]$usage.Children.Add((New-TextBlock (Format-UsedShare $Seat.weekly) 17 $T[$level + 'ChipB'] 'SemiBold'))
-        $bar = New-Bar ($Seat.weekly / 100.0) $T[$level + 'GradB'] $T.trackB 8
-        $bar.Margin = '0,4,0,0'; [void]$usage.Children.Add($bar)
-    } else {
-        $unknown = if ($null -eq $Seat.lastRead) { 'Unknown · no reading yet' } else { "Unknown · last read $read" }
-        [void]$usage.Children.Add((New-TextBlock $unknown 14.7 $T.amberChipB 'SemiBold'))
-    }
-    $session = if ($Fresh -and $null -ne $Seat.fiveHour) {
-        New-PantheonChip ('5h ' + (Format-UsedShare $Seat.fiveHour)) $T.chipFgB $T.chipBgB
-    }
+    param($HostPanel, $Seat, $T, [bool]$Fresh, [bool]$Narrow, $Now, [double]$RowHeight)
+    $account = New-TextBlock $Seat.name 17 $T.fgB 'SemiBold'
+    $machine = New-TextBlock $Seat.machine 15 $T.dimB
+    $weekly = New-PantheonPercent $Seat.weekly $T
+    $session = New-PantheonPercent $Seat.fiveHour $T
+    $read = Format-PantheonAge $Seat.lastRead $Now
+    if (-not $Fresh -and $null -ne $Seat.weekly) { $read = "Saved · $read" }
     $summary = if ($Fresh) {
         $window = New-PantheonWindow $Seat.weekly $Seat.reset 604800
         Get-PaceSummary (Get-PaceInfo $window @(Get-PantheonSamples $Seat) $Now) $Now
     }
-    $paceText = if ($summary) { $summary.status } else { 'Unknown' }
+    $paceText = if ($summary) { $summary.status } else { '—' }
     $paceColor = if ($summary) { $T[$summary.level + 'ChipB'] } else { $T.dimB }
-    $resetText = Format-PantheonTime $Seat.reset 'ddd HH:mm'
+    $resetText = if ($null -ne $Seat.reset) { Format-PantheonTime $Seat.reset 'ddd HH:mm' } else { '—' }
     if ($Narrow) {
         $body = New-Object Windows.Controls.StackPanel
-        $top = New-Object Windows.Controls.DockPanel
-        $arrow = New-TextBlock '›' 22 $T.dimB
-        $arrow.Margin = '8,0,0,0'; $arrow.VerticalAlignment = 'Center'
-        [Windows.Controls.DockPanel]::SetDock($arrow,'Right')
-        [void]$top.Children.Add($arrow)
-        if ($Fresh) {
-            $usage.Margin = '8,0,0,0'; $usage.Width = 64; $usage.VerticalAlignment = 'Center'
-            [Windows.Controls.DockPanel]::SetDock($usage,'Right'); [void]$top.Children.Add($usage)
+        $heading = New-Object Windows.Controls.DockPanel
+        $arrow = New-TextBlock '›' 19 $T.accentTextB
+        [Windows.Controls.DockPanel]::SetDock($arrow, 'Right')
+        [void]$heading.Children.Add($arrow)
+        $identity = New-Object Windows.Controls.WrapPanel
+        $account.Margin = '0,0,8,0'; $machine.VerticalAlignment = 'Center'
+        [void]$identity.Children.Add($account); [void]$identity.Children.Add($machine)
+        [void]$heading.Children.Add($identity); [void]$body.Children.Add($heading)
+        $metrics = New-Object Windows.Controls.WrapPanel
+        $metrics.Margin = '0,2,0,1'
+        foreach ($metric in @(@('Weekly', $weekly), @('5-hour', $session))) {
+            $pair = New-Object Windows.Controls.StackPanel
+            $pair.Orientation = 'Horizontal'; $pair.Margin = '0,0,14,0'
+            $label = New-TextBlock $metric[0] 14.7 $T.dimB
+            $label.VerticalAlignment = 'Center'; $label.Margin = '0,0,5,0'
+            [void]$pair.Children.Add($label); [void]$pair.Children.Add($metric[1])
+            [void]$metrics.Children.Add($pair)
         }
-        [void]$top.Children.Add($name); [void]$body.Children.Add($top)
-        if ($Fresh) {
-            $metrics = New-Object Windows.Controls.WrapPanel
-            $metrics.Margin = '0,4,0,2'
-            if ($session) { $session.Margin = '0,0,8,0'; [void]$metrics.Children.Add($session) }
-            $paceLabel = New-TextBlock $paceText 14.7 $paceColor
-            $paceLabel.VerticalAlignment = 'Center'; [void]$metrics.Children.Add($paceLabel)
-            [void]$body.Children.Add($metrics)
-            [void]$body.Children.Add((New-TextBlock "Resets $resetText · Read $read" 14.7 $T.dimB))
-        } else { [void]$body.Children.Add($usage) }
+        [void]$body.Children.Add($metrics)
+        if ($summary) { [void]$body.Children.Add((New-TextBlock $paceText 15 $paceColor 'SemiBold')) }
+        [void]$body.Children.Add((New-TextBlock "Resets $resetText · Read $read" 14.7 $T.dimB))
     } else {
         $body = New-PantheonGrid
-        Add-PantheonCell $body $name 0
-        Add-PantheonCell $body $usage 1
-        if ($session) { Add-PantheonCell $body $session 2 }
-        if ($Fresh) {
-            Add-PantheonCell $body (New-TextBlock $paceText 15 $paceColor 'SemiBold') 3
-            Add-PantheonCell $body (New-TextBlock $resetText 15 $T.fgB) 4
-            Add-PantheonCell $body (New-TextBlock $read 15 $T.dimB) 5
-        }
-        Add-PantheonCell $body (New-TextBlock '›' 22 $T.dimB) 6
+        Add-PantheonCell $body $account 0
+        Add-PantheonCell $body $machine 1
+        Add-PantheonCell $body $weekly 2
+        Add-PantheonCell $body $session 3
+        Add-PantheonCell $body (New-TextBlock $paceText 15 $paceColor 'SemiBold') 4
+        Add-PantheonCell $body (New-TextBlock $resetText 15 $T.fgB) 5
+        Add-PantheonCell $body (New-TextBlock $read 15 $T.dimB) 6
+        Add-PantheonCell $body (New-TextBlock '›' 22 $T.dimB) 7
     }
     $row = New-PantheonAction $body $T
-    $row.Padding = '10,6'; $row.Tag = $Seat.id
+    $row.Padding = if ($Narrow) { '8,7' } elseif ($script:CardLayout.height -ge 900) { '12,18' } else { '12,10' }
+    if (-not $Narrow) { $row.MinHeight = $RowHeight }
+    $row.Tag = $Seat.id
     [Windows.Automation.AutomationProperties]::SetName($row, "Open details for $($Seat.name)")
     $row.add_Click({ param($sender, $e) $script:PantheonSelected = [string]$sender.Tag; Update-View; $e.Handled = $true })
     [void]$HostPanel.Children.Add($row)
@@ -178,38 +173,46 @@ function Show-PantheonDetail {
     $ui.PantheonDetailScroll.Visibility = 'Visible'
     $narrow = $script:CardLayout.width -lt 550
     $ui.PantheonDetailScroll.VerticalScrollBarVisibility = 'Auto'
-    $ui.PantheonDetailScroll.MaxHeight = [Math]::Max(60, $script:CardLayout.height - 160)
     $ui.PaceGrid.Visibility = if ($narrow) { 'Collapsed' } else { 'Visible' }
     $ui.ChartLegend.Margin = if ($narrow) { '0,23,0,0' } else { '0' }
     $ui.ChartPanel.Margin = if ($narrow) { '0' } else { '0,16,0,0' }
     $ui.ChartLegend.HorizontalAlignment = if ($narrow) { 'Left' } else { 'Right' }
-    $script:ChartW = $script:CardLayout.chart_width - $(if ($narrow) { 12 } else { 0 })
+    # The card spans the monitor. Its centered reading area limits the distance between a label and its value.
+    $innerWidth = [Math]::Min($ui.Card.Child.MaxWidth, $script:CardLayout.width - 46)
+    $script:ChartW = if ($script:CardLayout.columns -eq 2) { [Math]::Floor(($innerWidth - 28) / 2) }
+        elseif ($narrow) { $innerWidth - 12 } else { $innerWidth }
+    $ui.ChartReset.Width = $script:ChartW
+    $ui.Rows.MaxWidth = 650; $ui.Rows.HorizontalAlignment = 'Left'
+    $ui.Rows.Width = [Math]::Min(650, $script:ChartW)
+    $ui.PaceBox.MaxWidth = 540; $ui.PaceBox.HorizontalAlignment = 'Left'
+    $ui.PaceBox.Width = [Math]::Min(540, $script:ChartW)
     $ui.Chart.Width = $script:ChartW - 2; $ui.ChartDays.Width = $script:ChartW
     $chartIndex = if ($narrow) { 0 } else { 2 }
     if ($ui.RightCol.Children.IndexOf($ui.ChartPanel) -ne $chartIndex) {
         $ui.RightCol.Children.Remove($ui.ChartPanel); $ui.RightCol.Children.Insert($chartIndex,$ui.ChartPanel)
     }
     $ui.Columns.Visibility = 'Visible'; $ui.CardTitle.Text = "Pantheon · $($Seat.name)"
-    $ui.CardHero.Text = if ($Fresh) { Format-UsedShare $Seat.weekly } else { 'Unknown' }
-    $level = if ($Fresh) { Get-LevelKey (100 - $Seat.weekly) } else { 'amber' }
+    $ui.CardHero.Text = if ($null -ne $Seat.weekly) { Format-UsedShare $Seat.weekly } else { '—' }
+    $level = if ($null -ne $Seat.weekly) { Get-LevelKey (100 - $Seat.weekly) } else { 'gray' }
     $ui.CardHero.Foreground = $T[$level + 'ChipB']; $ui.CardHero.FontSize = if ($script:CardLayout.width -lt 550) { 34 } else { 56 }
-    $ui.CardHeroLabel.Text = if ($Fresh) { 'used this week' } else { '' }
+    $ui.CardHeroLabel.Text = if ($Fresh) { 'used this week' } elseif ($null -ne $Seat.weekly) { 'last weekly reading' } else { 'No weekly reading' }
     $ui.HeroVerdict.Visibility = 'Collapsed'
     [void]$ui.HeroLines.Children.Add((New-TextBlock $Seat.machine 17 $T.fgB 'SemiBold'))
-    $stamp = if ($null -ne $Seat.lastRead) { 'Last read ' + (Format-PantheonTime $Seat.lastRead 'ddd HH:mm') } else { 'No reading yet' }
+    $stamp = if ($null -ne $Seat.lastRead) { 'Last read ' + (Format-PantheonAge $Seat.lastRead $Now) + ' · ' + (Format-PantheonTime $Seat.lastRead 'ddd HH:mm') } else { 'No reading yet' }
     [void]$ui.HeroLines.Children.Add((New-TextBlock $stamp 15 $T.dimB))
-    if (-not $Fresh) { return }
+    if ($null -eq $Seat.weekly) { return }
     $weekly = New-PantheonWindow $Seat.weekly $Seat.reset 604800
     $session = New-PantheonWindow $Seat.fiveHour $Seat.sessionReset 18000
     $samples = @(Get-PantheonSamples $Seat)
-    if ($narrow) { Add-LimitRow 'Weekly limit' $weekly $T $true }
-    else { Add-LimitRow 'Weekly limit' $weekly $T $true $samples }
-    if ($session) { Add-LimitRow '5-hour session' $session $T }
+    $limitSamples = if (-not $narrow) { $samples }
+    Add-LimitRow 'Weekly limit' $weekly $T $true $limitSamples $false
+    if ($session) { Add-LimitRow '5-hour session' $session $T $false @() $false }
     foreach ($model in $Seat.scoped) {
-        if ($null -ne $model -and $null -ne (Get-Left $model)) { Add-LimitRow $model.name $model $T }
+        if ($null -ne $model -and $null -ne (Get-Left $model)) { Add-LimitRow $model.name $model $T $false @() $false }
     }
     $ui.LimitsHeader.Visibility = 'Visible'
     $ui.LimitsNote.Text = ''
+    if (-not $Fresh) { return }
     $pace = Get-PaceInfo $weekly $samples $Now
     $summary = Get-PaceSummary $pace $Now
     if ($summary -and $narrow) {
@@ -220,7 +223,7 @@ function Show-PantheonDetail {
         $palette = $T.pace[$summary.level]
         Set-BoxColors $ui.PaceBox $palette $ui.PaceLabel $ui.PaceText $ui.PaceStatus
         $ui.PaceLabel.Text = $summary.label; $ui.PaceStatus.Text = $summary.status; $ui.PaceText.Text = $summary.text
-        $ui.PaceBarHost.Child = New-Bar $summary.fill $T[$summary.level + 'GradB'] $palette.track 7 $summary.marker $palette.marker
+        $ui.PaceBarHost.Visibility = 'Collapsed'
         [Windows.Controls.Grid]::SetColumnSpan($ui.PaceBox, 3); $ui.PaceBox.Visibility = 'Visible'
         if ($script:CardLayout.columns -eq 2) {
             $budget = Get-DailyBudget $weekly $samples $Now
@@ -234,61 +237,69 @@ function Show-PantheonDetail {
         }
     }
     $script:ChartInput = @{ window = $weekly; samples = $samples; pace = $pace; now = $Now; theme = $T; brush = $T[$level + 'RingB']; level = $level }
-    $script:ChartH = if ($narrow) { 150 } else { $script:CardLayout.chart_height }
+    $script:ChartH = if ($narrow) { 150 } elseif ($script:CardLayout.columns -eq 2) {
+        # Leave room for the card header and quota rows. The plot grows with the work area;
+        # additional model limits can scroll without reducing the plot below the family minimum.
+        $plotHeight = [Math]::Floor(($script:CardLayout.height - 360) * 0.6)
+        [Math]::Max($script:CardLayout.chart_min_height, [Math]::Min(680, $plotHeight))
+    } else { $script:CardLayout.chart_height }
     $ui.Chart.Height = $script:ChartH
     Update-Chart (Get-ChartGeometry $weekly $samples $pace $Now ($script:ChartW - 2) $script:ChartH) $T $T[$level + 'RingB'] $level
-    if ($narrow) {
-        # Below the chart the single-column UniformGrid uses equal-height limit rows. End the
-        # initial viewport between rows so the fixed footer never bisects a reset time.
-        $ui.Columns.Measure([Windows.Size]::new(($script:CardLayout.width - 46 - 9), [double]::PositiveInfinity))
-        $rowHeight = $ui.Rows.DesiredSize.Height / $ui.Rows.Children.Count
-        $rowsTop = $ui.Columns.DesiredSize.Height - $ui.Rows.DesiredSize.Height
-        $available = $ui.PantheonDetailScroll.MaxHeight
-        if ($rowHeight -gt 0 -and $rowsTop -lt $available -and $ui.Columns.DesiredSize.Height -gt $available) {
-            $visibleRows = [Math]::Floor(($available - $rowsTop) / $rowHeight)
-            $end = if ($visibleRows -gt 0) { $rowsTop + $visibleRows * $rowHeight } else { $rowsTop - $ui.LimitsHeader.DesiredSize.Height }
-            $ui.PantheonDetailScroll.MaxHeight = [Math]::Ceiling($end)
-        }
-    }
 }
 
 function Update-PantheonView {
     param($Data, $T, $State, $Now)
     $ui = $script:UI
     $nowUnix = ConvertTo-Unix $Now
-    $rows = @($Data.seats | Where-Object { $_ })
+    # A timer redraws the card between polls. Expire a window even if the next poll fails.
+    $rows = @(foreach ($seat in $Data.seats) {
+        if (-not $seat) { continue }
+        $weekEnded = $null -ne $seat.reset -and $seat.reset -le $nowUnix
+        $hideSession = $weekEnded -or $script:CollectorFailure -or -not (Test-PantheonFresh $seat $nowUnix) -or
+            ($null -ne $seat.sessionReset -and $seat.sessionReset -le $nowUnix)
+        if (($weekEnded -and $null -ne $seat.weekly) -or ($hideSession -and $null -ne $seat.fiveHour)) {
+            # Keep the collector snapshot intact for history and alert processing.
+            $seat = if ($seat -is [hashtable]) { $seat.Clone() } else { $seat.PSObject.Copy() }
+            if ($weekEnded) { $seat.weekly = $null }
+            if ($hideSession) { $seat.fiveHour = $null }
+        }
+        $seat
+    })
     $fresh = @($rows | Where-Object { -not $script:CollectorFailure -and (Test-PantheonFresh $_ $nowUnix) })
-    $freshIds = @{}; $hotIds = @{}; $seatIds = @{}
+    $freshIds = @{}; $seatIds = @{}
     foreach ($seat in $rows) { $seatIds[$seat.seatId] = $true }
-    foreach ($seat in $fresh) { $freshIds[$seat.id] = $true; if ($seat.weekly -gt 75) { $hotIds[$seat.seatId] = $true } }
-    $highest = $fresh | Select-Object -First 1
+    foreach ($seat in $fresh) { $freshIds[$seat.id] = $true }
+    $highest = $fresh | Sort-Object weekly -Descending | Select-Object -First 1
     $needsToken = $Data.status -eq 'no_token'
-    $State.hero = if ($highest) { Format-UsedShare $highest.weekly } elseif ($null -eq $Data -and -not $script:CollectorFailure) { '…' } else { '—' }
-    $State.sub = if ($highest) { "$($hotIds.Count) hot" } elseif ($needsToken) { 'add token' } elseif ($null -eq $Data -and -not $script:CollectorFailure) { 'loading' } else { 'unknown' }
-    if ($highest) {
-        $level = Get-LevelKey (100 - $highest.weekly)
-        $State.ring = $T[$level + 'RingB']; $State.fraction = $highest.weekly / 100.0
-        if ($hotIds.Count) { $State.subBrush = $T.warnB }
-    } elseif ($State.sub -eq 'unknown') {
-        $State.hero = 'Unknown'; $State.sub = 'No current reading'; $State.subBrush = $T.warnB
-    } else { $State.stale = $true }
-    $State.a11y = if ($highest) { "Pantheon: $($highest.name) has the highest weekly usage at $($State.hero). $($hotIds.Count) seats over 75%." } else { "Pantheon: $($State.sub)" }
-    $script:PillState = $State
-    foreach ($pill in $script:Pills) { Update-PillVisual $pill; $pill.UI.Pill.ToolTip = $State.a11y }
+    Set-PantheonPillState $State $rows $T $Data $Now
 
     if (-not $ui.PantheonHeader) {
+        # The family title and footer stay visible while the middle row scrolls inside the work area.
+        $base = $ui.Card.Child
+        $title = $base.Children[0]
+        $base.Children.Clear()
+        $grid = New-Object Windows.Controls.Grid
+        foreach ($height in 'Auto','Auto','*','Auto','Auto') {
+            $row = New-Object Windows.Controls.RowDefinition
+            $row.Height = $height
+            [void]$grid.RowDefinitions.Add($row)
+        }
+        $grid.MaxWidth = 1600
+        $ui.Card.Child = $grid
         $ui.PantheonHeader = New-Object Windows.Controls.StackPanel
-        $ui.PantheonHeader.Margin = '0,12,0,8'
-        $ui.Card.Child.Children.Insert(1, $ui.PantheonHeader)
+        $ui.PantheonHeader.Margin = '0,12,0,12'
         $ui.PantheonScroll = New-Object Windows.Controls.ScrollViewer
-        $ui.PantheonScroll.VerticalScrollBarVisibility = 'Auto'
-        $ui.PantheonScroll.HorizontalScrollBarVisibility = 'Disabled'
-        $ui.Card.Child.Children.Insert(2, $ui.PantheonScroll)
         $ui.PantheonDetailScroll = New-Object Windows.Controls.ScrollViewer
-        $ui.PantheonDetailScroll.HorizontalScrollBarVisibility = 'Disabled'
-        $ui.Card.Child.Children.Remove($ui.Columns)
+        foreach ($viewer in $ui.PantheonScroll, $ui.PantheonDetailScroll) {
+            $viewer.VerticalScrollBarVisibility = 'Auto'
+            $viewer.HorizontalScrollBarVisibility = 'Disabled'
+            [Windows.Controls.Grid]::SetRow($viewer, 2); [void]$grid.Children.Add($viewer)
+        }
         $ui.PantheonDetailScroll.Content = $ui.Columns
-        $ui.Card.Child.Children.Insert(3, $ui.PantheonDetailScroll)
+        [void]$grid.Children.Add($title)
+        [Windows.Controls.Grid]::SetRow($ui.PantheonHeader, 1); [void]$grid.Children.Add($ui.PantheonHeader)
+        [Windows.Controls.Grid]::SetRow($ui.Divider, 3); [void]$grid.Children.Add($ui.Divider)
+        [Windows.Controls.Grid]::SetRow($ui.FooterText, 4); [void]$grid.Children.Add($ui.FooterText)
     }
     $header = $ui.PantheonHeader
     Set-PantheonScrollTheme $ui.PantheonScroll $T
@@ -302,6 +313,9 @@ function Update-PantheonView {
     $ui.FooterText.Text = if ($script:Refreshing) { 'Refreshing Olympus readings…' } else { 'Readings from Olympus' }
     $selected = $rows | Where-Object { $_.id -eq $script:PantheonSelected } | Select-Object -First 1
     $ui.Card.Width = if ($needsToken) { [Math]::Min(530, $script:CardLayout.width) } else { $script:CardLayout.width }
+    $ui.Card.Height = if ($needsToken) { [double]::NaN } else { $script:CardLayout.height }
+    # Keep scrolling content bounded even when the offscreen renderer measures with infinite height.
+    $ui.Card.Child.MaxHeight = [Math]::Max(0, $script:CardLayout.height - 32)
     if ($selected) {
         $back = New-PantheonAction (New-TextBlock '‹  All seats' 15 $T.accentTextB 'SemiBold') $T
         $back.Padding = '8,5'; $back.HorizontalAlignment = 'Left'
@@ -323,7 +337,7 @@ function Update-PantheonView {
     }
     $hero = New-Object Windows.Controls.WrapPanel
     $hero.Orientation = 'Horizontal'
-    $figure = New-TextBlock $(if ($highest) { $State.hero } else { '—' }) 48 $(if ($highest) { $T[$level + 'ChipB'] } else { $T.dimB }) 'SemiBold'
+    $figure = New-TextBlock $(if ($highest) { Format-UsedShare $highest.weekly } else { '—' }) 48 $(if ($highest) { $T[(Get-LevelKey (100.0 - $highest.weekly)) + 'ChipB'] } else { $T.dimB }) 'SemiBold'
     $figure.Margin = '0,0,14,0'; [void]$hero.Children.Add($figure)
     $caption = New-Object Windows.Controls.StackPanel
     $caption.VerticalAlignment = 'Center'
@@ -339,20 +353,20 @@ function Update-PantheonView {
     $ui.PantheonScroll.Visibility = 'Visible'
     $list = New-Object Windows.Controls.StackPanel
     $ui.PantheonScroll.Content = $list
-    $header.Measure((New-Object Windows.Size(($script:CardLayout.width - 46), [double]::PositiveInfinity)))
-    $ui.PantheonScroll.MaxHeight = [Math]::Max(50, $script:CardLayout.height - $header.DesiredSize.Height - 132)
     if (-not $narrow) {
         $columns = New-PantheonGrid
-        $columns.Margin = '10,0,10,4'
-        $names = 'Seat / machine','Weekly usage','5-hour use','Pace','Resets','Last read'
+        $columns.Margin = '12,0,12,4'
+        $names = 'Account','Machine / seat','Weekly %','5-hour %','Pace','Weekly reset','Last read'
         for ($i=0; $i -lt $names.Count; $i++) { Add-PantheonCell $columns (New-TextBlock $names[$i] 14.7 $T.accentTextB 'SemiBold') $i }
         [void]$list.Children.Add($columns)
     }
     $line = New-Object Windows.Controls.Border
     $line.Height = 1; $line.Background = $T.lineB; [void]$list.Children.Add($line)
+    # When there is room, distribute the table down the screen. Keep short lists compact.
+    $rowHeight = [Math]::Max(44, [Math]::Min(82, [Math]::Floor(($script:CardLayout.height - 230) / [Math]::Max(1, $rows.Count))))
     # A row may expire between collector polls. Fresh rows always precede unknowns.
     foreach ($seat in @($fresh) + @($rows | Where-Object { -not $freshIds.ContainsKey($_.id) })) {
-        Add-PantheonRow $list $seat $T ($freshIds.ContainsKey($seat.id)) $narrow $Now
+        Add-PantheonRow $list $seat $T ($freshIds.ContainsKey($seat.id)) $narrow $Now $rowHeight
     }
     $ui.FooterText.Text = 'Olympus · Select a seat for limits and usage history'
 }
@@ -372,8 +386,8 @@ function New-PantheonRenderData {
         @('Vega', 'Lab', 36, 8, 'On pace'),
         @('Lyra', 'Notebook', 22, 0, 'On pace'),
         @('Polaris', 'Workstation', 6, 0, 'On pace'),
-        @('Hyperion · Gemini', 'Studio, Lab', $null, $null, $null),
-        @('Hyperion · Claude and GPT', 'Studio, Lab', $null, $null, $null))
+        @('Hyperion · Gemini', 'Studio, Lab', 34, $null, $null),
+        @('Hyperion · Claude and GPT', 'Studio, Lab', 30, $null, $null))
     $rows = @(for ($i = 0; $i -lt $fixture.Count; $i++) {
         $name,$machine,$weekly,$session,$pace = $fixture[$i]
         if ($Kind -eq 'pools' -and $i -ge 7) {
@@ -395,7 +409,7 @@ function New-PantheonRenderData {
             scoped=@(if ($i -eq 0) { New-PantheonWindow 36 $reset 604800 | ForEach-Object { $_.name='Opus'; $_ } })}
     })
     if ($Kind -eq 'details') { $script:PantheonSelected = 'row-0' }
-    if ($Kind -eq 'pools') { $rows = @($rows | Sort-Object weekly -Descending) }
+    $rows = @($rows | Sort-Object weekly -Descending)
     return @{schema_version=1; status='ok'; seats=$rows; message=''}
 }
 
@@ -445,4 +459,87 @@ function Add-PantheonSetup {
     $box.CornerRadius = 12; $box.Background = $T.boxBgB; $box.BorderBrush = $T.lineB; $box.BorderThickness = '1'
     $box.VerticalAlignment = 'Center'; $box.HorizontalAlignment = 'Center'; $box.Child = $panel
     [void]$Header.Children.Add($box)
+}
+
+function Get-PantheonPillMetrics {
+    param($Rows, $Now)
+    $nowUnix = ConvertTo-Unix $Now
+    $labels = @{}
+    # Sorting by account keeps the same cell in place when usage changes. A pool never gets a second cell.
+    foreach ($group in @($Rows | Group-Object { $_.seatId } | Sort-Object Name)) {
+        $account = ($group.Group[0].name -replace ' · (Gemini|Claude and GPT)$', '').Trim()
+        $letters = ($account -replace '[^\p{L}\p{N}]','').ToUpperInvariant()
+        if (-not $letters) { $letters = $group.Name.ToUpperInvariant() }
+        $n = if ($letters.Length -le 3) { $letters.Length } else { 2 }
+        $label = $letters.Substring(0,$n)
+        # Extend a colliding abbreviation, then number it if the registry even repeats the full name.
+        while ($labels.ContainsKey($label) -and $n -lt [Math]::Min(4,$letters.Length)) {
+            $n++; $label = $letters.Substring(0,$n)
+        }
+        $suffix = 2; $prefix = $label
+        while ($labels.ContainsKey($label)) { $label = "$prefix$suffix"; $suffix++ }
+        $labels[$label] = $true
+        $reading = $group.Group | Where-Object {
+            $null -ne $_.weekly -and ($null -eq $_.reset -or $_.reset -gt $nowUnix)
+        } | Sort-Object @{Expression={$_.weekly};Descending=$true}, @{Expression={$_.lastRead};Descending=$true} | Select-Object -First 1
+        $used = $reading.weekly
+        $value = Format-Percent $used
+        $level = if ($null -eq $used) { 'gray' } else { Get-LevelKey (100 - $used) }
+        $description = if ($null -eq $used) { "$account weekly usage unknown" } else { "$account $value weekly" }
+        if ($reading -and ($script:CollectorFailure -or -not (Test-PantheonFresh $reading $nowUnix))) {
+            $age = if ($null -ne $reading.lastRead) { Format-Age ([DateTimeOffset]::FromUnixTimeSeconds($reading.lastRead)) $Now } else { 'unknown time' }
+            $description += ", last read $age"
+            $value += '*'
+        }
+        [pscustomobject]@{label=$label; value=$value; weekly=$used; level=$level; description=$description}
+    }
+}
+
+function Set-PantheonPillState {
+    param($State, $Rows, $T, $Data, $Now)
+    $State.metrics = @(Get-PantheonPillMetrics $Rows $Now)
+    $State.theme = $T
+    $State.message = if ($Data.status -eq 'no_token') { 'Add token' }
+        elseif ($null -eq $Data -and -not $script:CollectorFailure) { 'Loading…' } else { 'No readings' }
+    $State.a11y = if ($State.metrics.Count) { 'Pantheon · ' + ($State.metrics.description -join ' · ') } else { 'Pantheon · ' + $State.message }
+    $script:PillState = $State
+    foreach ($pill in $script:Pills) { Update-PillVisual $pill }
+}
+
+function Update-PantheonPillVisual {
+    param($Ui, $State)
+    $theme = $State.theme
+    $Ui.Pill.ToolTip = $State.a11y
+    [Windows.Automation.AutomationProperties]::SetName($Ui.Pill, $State.a11y)
+    $Ui.PillContent.Children.Clear()
+    $Ui.Pill.CornerRadius = 18; $Ui.Pill.Padding = '7,0'
+    if (-not $State.metrics.Count) {
+        $message = New-TextBlock $State.a11y 13 $theme.pillFgB 'SemiBold'
+        [void]$Ui.PillContent.Children.Add($message)
+    }
+    foreach ($metric in $State.metrics) {
+        # Match the system stats pill's two-line cells, thin meters and quiet vertical separators.
+        $cell = New-Object Windows.Controls.Border
+        $cell.MinWidth = if ($script:Settings.compact) { 36 } else { 42 }
+        if ($Ui.PillContent.Children.Count) {
+            $cell.BorderBrush = $theme.pillTrackB; $cell.BorderThickness = '1,0,0,0'
+        }
+        $stack = New-Object Windows.Controls.StackPanel
+        $stack.Margin = '2,0'; $stack.VerticalAlignment = 'Center'
+        $label = New-TextBlock $metric.label 12 $theme.pillFgB 'SemiBold'
+        $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = 14
+        $value = New-TextBlock $metric.value 14 $theme[$metric.level + 'ChipB'] 'SemiBold'
+        $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = 16
+        foreach ($text in $label,$value) {
+            $text.FontFamily = 'Segoe UI Variable Text, Segoe UI'; $text.TextAlignment = 'Center'; $text.TextWrapping = 'NoWrap'
+            [void]$stack.Children.Add($text)
+        }
+        $meter = New-Bar ([double]$metric.weekly / 100.0) $theme[$metric.level + 'GradB'] $theme.pillTrackB 2
+        $meter.Width = if ($script:Settings.compact) { 22 } else { 26 }
+        [void]$stack.Children.Add($meter)
+        $fit = New-Object Windows.Controls.Viewbox
+        $fit.StretchDirection = 'DownOnly'; $fit.Child = $stack; $cell.Child = $fit
+        [void]$Ui.PillContent.Children.Add($cell)
+    }
+    Set-PillWidth $Ui
 }

@@ -332,9 +332,6 @@ function Get-CardLayout {
     $zoom = 1.1
     $wpx = [Math]::Max(0.0, $WorkW); $hpx = [Math]::Max(0.0, $WorkH)
     $w = $wpx / $Scale / $zoom; $h = $hpx / $Scale / $zoom
-    if ($script:ProductKey -eq 'pantheon' -and $w -gt 1000) {
-        $w = [Math]::Min(1550, [Math]::Max(1000, $w * 0.84))
-    }
     $cols = $(if ($w -ge 760) { 2 } else { 1 })
     $inner = $w - 46.0
     $colW = $(if ($cols -eq 2) { [Math]::Floor(($inner - 28.0) / 2.0) } else { $inner })
@@ -3108,7 +3105,7 @@ function New-Bar {
 function Add-LimitRow {
     # One limit: title and a "45% used" chip tinted by what is left, a gradient bar, then "Resets Sat 19:00 · in
     # 23h 1m" and, for windows longer than a day, the change over the last 24 hours.
-    param([string]$Label, $Window, $Theme, [bool]$First = $false, $Samples = @())
+    param([string]$Label, $Window, $Theme, [bool]$First = $false, $Samples = @(), [bool]$ShowBar = $true)
     $m = Get-LimitRowModel $Label $Window $Samples
     $src = $script:Themes[$Theme.name]
     $panel = New-Object Windows.Controls.StackPanel
@@ -3126,9 +3123,11 @@ function Add-LimitRow {
     $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'
     [void]$head.Children.Add($chip); [void]$head.Children.Add($t)
     [void]$panel.Children.Add($head)
-    $bar = New-Bar $m.fraction $Theme[$m.level + 'GradB'] $Theme.trackB 8
-    $bar.Margin = '0,8,0,0'
-    [void]$panel.Children.Add($bar)
+    if ($ShowBar) {
+        $bar = New-Bar $m.fraction $Theme[$m.level + 'GradB'] $Theme.trackB 8
+        $bar.Margin = '0,8,0,0'
+        [void]$panel.Children.Add($bar)
+    }
     if ($m.reset -or $m.trend) {
         $foot = New-Object Windows.Controls.DockPanel
         $foot.Margin = '0,7,0,0'
@@ -3165,8 +3164,7 @@ function Set-CardLayout {
     $ui = $script:UI
     if ($null -ne $Window) { $Window.Width = $Layout.width * $Layout.zoom + 28; $Window.MaxHeight = $Layout.height * $Layout.zoom + 28 }
     $ui.Card.MaxHeight = $Layout.height
-    if ($script:ProductKey -eq 'pantheon') { $ui.Card.Height = [double]::NaN }
-    else { $ui.Card.Height = $Layout.height }
+    $ui.Card.Height = $Layout.height
     # The card's zoom: everything inside its 14 DIP shadow margin is drawn zoom times larger.
     if ($null -eq $ui.Card.LayoutTransform -or $ui.Card.LayoutTransform.ScaleX -ne $Layout.zoom) {
         $zt = New-Object Windows.Media.ScaleTransform($Layout.zoom, $Layout.zoom); $zt.Freeze(); $ui.Card.LayoutTransform = $zt
@@ -3343,6 +3341,10 @@ function Update-PillVisual {
     if ($null -eq $st) { return }
     $ui = $P.UI
     $ui.Pill.Background = $st.bg; $ui.Pill.BorderBrush = $st.border
+    if ($script:ProductKey -eq 'pantheon') {
+        Update-PantheonPillVisual $ui $st
+        return
+    }
     $num = [string]$st.hero; $sign = ''
     if ($num.Length -gt 1 -and $num.EndsWith('%')) { $sign = '%'; $num = $num.Substring(0, $num.Length - 1) }
     $ui.HeroNum.Text = $num; $ui.HeroPct.Text = $sign; $ui.HeroTag.Text = Get-PillTag; $ui.HeroTag.Foreground = $st.tagBrush
@@ -4294,7 +4296,7 @@ function Start-Widget {
     if ($script:ProductKey -eq 'pantheon') {
         $card.IsHitTestVisible = $true
         $card.SizeToContent = 'WidthAndHeight'
-        # Drilling into a seat, going back or refreshing can change the open window's height.
+        # The compact token setup can switch to the full overview while the window is open.
         $card.add_SizeChanged({
             if ($script:CardVisible -and $script:CardHwnd) {
                 [void]$script:CardWindow.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded, [Action]{
