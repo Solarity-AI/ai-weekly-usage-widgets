@@ -1157,8 +1157,12 @@ function Show-Toast {
 
 function Invoke-Alerts {
     param($Data)
-    $wp = $(if ($null -ne $Data.weekly) { Get-PaceInfo $Data.weekly (Get-WindowSamples 'w') } else { $null })
-    $due = @(Get-AlertsDue $Data $wp $script:Settings $script:AlertsSent $script:ProductName)
+    if ($script:ProductKey -eq 'pantheon') {
+        $due = @(Get-PantheonAlerts $Data $script:Settings $script:AlertsSent)
+    } else {
+        $wp = $(if ($null -ne $Data.weekly) { Get-PaceInfo $Data.weekly (Get-WindowSamples 'w') } else { $null })
+        $due = @(Get-AlertsDue $Data $wp $script:Settings $script:AlertsSent $script:ProductName)
+    }
     if ($due.Count -eq 0) { return }
     $nowU = ConvertTo-Unix ([DateTime]::UtcNow)
     if ($null -eq $script:AlertRetryAt) { $script:AlertRetryAt = @{} }
@@ -2589,6 +2593,7 @@ function Get-PillTag {
     # The product name sits after the percentage on the top line, so the second line holds only the status
     # and the pill stays narrow. Compact mode shows the number alone.
     if ($script:Settings.compact) { return '' }
+    if ($script:ProductKey -eq 'pantheon') { return ' Pantheon' }
     return ' ' + $script:ProductKey   # "claude", "codex", "antigravity"
 }
 
@@ -3404,6 +3409,7 @@ function Update-View {
         $ui.PaceLines.Children.Clear()
         $st = @{ bg = $T.pillBgB; border = $T.pillBorderB; fg = $T.pillFgB; track = $T.pillTrackB; opacity = 1.0; style = [Windows.FontStyles]::Normal
                  subBrush = $T.pillDimB; tagBrush = $T.pillDimB; snoozed = $snoozed; stale = $false; fraction = $null; ring = $T.grayRingB }
+        if ($tag -eq 'pantheon') { Update-PantheonView $d $T $st $now; return }
         if ($null -eq $d) {
             $st.hero = $(if ($script:CollectorFailure) { [string][char]0x2014 } else { '...' })
             $st.sub = $(if ($script:CollectorFailure) { Get-NoReadingText $null $script:CollectorFailure } else { 'loading' })
@@ -3830,7 +3836,12 @@ function Initialize-Menu {
     $script:Menu.add_Closed({ $script:MenuClosedAt = [DateTime]::UtcNow })
     $m.MenuRefresh.add_Click({ $script:ManualRefresh = $true; Start-Refresh $true; Update-View })
     $m.MenuOpen.add_Click({ try { Start-Process $script:UsageUrl } catch { Write-Log 'could not open usage page' } })
-    $m.MenuSignIn.add_Click({ Start-SignIn })
+    if ($script:ProductKey -eq 'pantheon') {
+        $m.MenuSignIn.Header = 'Set Olympus token...'
+        $m.MenuOpen.Header = 'Open Olympus token page'
+        $m.MenuSignIn.add_Click({ Show-PantheonTokenDialog })
+        foreach ($key in 'MenuPill','MenuDetails','MenuAlertRunOut','MenuSnoozeReset') { $m[$key].Visibility = 'Collapsed' }
+    } else { $m.MenuSignIn.add_Click({ Start-SignIn }) }
     if ($script:ProductKey -eq 'antigravity') {
         # Antigravity has no web usage page and no sign-in command: the link opens its plans page.
         $m.MenuOpen.Header = '_Open Antigravity plans page'
@@ -3904,6 +3915,11 @@ function Stop-Widget {
     [Windows.Application]::Current.Shutdown()
 }
 
+if ($script:ProductKey -eq 'pantheon') {
+    . (Join-Path $PSScriptRoot 'pantheon-view.ps1')
+    . (Join-Path $PSScriptRoot 'pantheon-alerts.ps1')
+}
+
 # ---------------------------------------------------------------- test modes: --render and --probe
 
 $script:TestExit = 0
@@ -3912,6 +3928,7 @@ function New-RenderData {
     # Fixture readings for --render, relative to now, in the collector's JSON shape (round-tripped through JSON
     # so the widget sees exactly the types a real reading has).
     param([string]$Kind, [DateTime]$Now)
+    if ($script:ProductKey -eq 'pantheon') { return (New-PantheonRenderData $Kind $Now) }
     if ($Kind -eq 'loading') { return $null }
     $iso = { param($t) $t.ToString('yyyy-MM-ddTHH:mm:ssZ', $script:Inv) }
     $win = { param($used, $secs, $resets) [ordered]@{ used = [double]$used; left = [double](100 - $used); window_seconds = [long]$secs; resets_at = (& $iso $resets) } }
@@ -4064,6 +4081,7 @@ function Invoke-Render {
         [void]$jobs.Add(@{ name = 'compact'; data = 'sample'; pills = @(100, 150); card = $false; compact = $true })
         [void]$jobs.Add(@{ name = 'snoozed'; data = 'sample'; pills = @(); card = $true; snoozed = $true })
         [void]$jobs.Add(@{ name = 'settings-error'; data = 'sample'; pills = @(); card = $true; settingsError = $true })
+        if ($script:ProductKey -eq 'pantheon') { $jobs = @($jobs | Where-Object { $_.name -in 'sample','details','signin' }) }
         foreach ($theme in 'dark', 'light') {
             $script:ForceTheme = $theme
             $script:ThemeCache = @{ name = $null }
@@ -4262,6 +4280,7 @@ function Start-Widget {
     $card = New-FromXaml $script:CardXaml
     $card.Title = $script:WindowTitle + ' details'
     $script:CardWindow = $card
+    if ($script:ProductKey -eq 'pantheon') { $card.IsHitTestVisible = $true }
     $script:UI = @{}
     foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
     $script:UI.CardTitle.Text = $script:WindowTitle

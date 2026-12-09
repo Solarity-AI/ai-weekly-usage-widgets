@@ -1,0 +1,224 @@
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+# Emits one JSON snapshot. Quotas come only from Olympus, and the registry from Company Dashboard.
+param([switch]$Force)
+
+. (Join-Path $PSScriptRoot 'pantheon-credentials.ps1')
+
+function ConvertTo-PantheonTimestamp($Value) {
+    if ($null -eq $Value) { return $null }
+    $date = [DateTimeOffset]::MinValue
+    if ([DateTimeOffset]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$date)) { return $date.ToUnixTimeSeconds() }
+}
+
+function Get-PantheonPercent($Value) {
+    if ($null -eq $Value -or $Value -is [bool] -or $Value -is [string]) { return $null }
+    if ($Value -isnot [ValueType] -or $Value -lt 0 -or $Value -gt 100) { return $null }
+    return [double]$Value
+}
+
+function ConvertFrom-PantheonRegistry($Registry, $Machines) {
+    $tools = @{ anthropic = 'claude'; openai = 'codex'; google = 'antigravity' }
+    if ($Registry.accounts -isnot [array]) { throw 'Invalid Company Dashboard seat registry.' }
+    $machineNames = @{}
+    foreach ($machine in $Machines.machines) {
+        if ($machine.id -and $machine.name) { $machineNames[[string]$machine.id] = [string]$machine.name }
+    }
+    $seen = @{}
+    foreach ($account in $Registry.accounts) {
+        $id = [string]$account.id
+        $tool = $tools[[string]$account.provider]
+        if ($id -notmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or $seen.ContainsKey($id) -or
+                -not $account.label -or -not $tool) { throw 'Invalid Company Dashboard seat.' }
+        $seen[$id] = $true
+        $names = foreach ($key in $account.machines) {
+            if ($machineNames.ContainsKey([string]$key)) { $machineNames[[string]$key] } else { [string]$key }
+        }
+        [pscustomobject]@{ id=$id; name=[string]$account.label; tool=$tool
+            collector=[string]$account.olympusCollectors.quotas; machine=($names -join ', ') }
+    }
+}
+
+function Read-PantheonCache($Path) {
+    if ([IO.File]::Exists($Path)) {
+        try { return (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($Path))) } catch { return $null }
+    }
+}
+
+function Write-PantheonCache($Path, $Value) {
+    $temp = Join-Path ([IO.Path]::GetDirectoryName($Path)) ([IO.Path]::GetRandomFileName())
+    try {
+        [IO.File]::WriteAllText($temp, (ConvertTo-Json -InputObject $Value -Depth 9 -Compress))
+        if ([IO.File]::Exists($Path)) { [IO.File]::Replace($temp, $Path, [NullString]::Value) }
+        else { [IO.File]::Move($temp, $Path) }
+    } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+}
+
+function Read-PantheonRegistryFile($GitHubCli, [ValidateSet('accounts.json','machines.json')]$File) {
+    $info = New-Object Diagnostics.ProcessStartInfo $GitHubCli
+    $info.Arguments = "api --hostname github.com -H ""Accept: application/vnd.github.raw+json"" repos/Solarity-AI/company-dashboard/contents/$File"
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = New-Object Text.UTF8Encoding($false, $true)
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $null = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(8000)) {
+            $process.Kill()
+            throw 'Company Dashboard registry request timed out.'
+        }
+        if ($process.ExitCode -ne 0) { throw 'Could not read Company Dashboard registry.' }
+        return ConvertFrom-Json ($stdout.GetAwaiter().GetResult())
+    } finally { $process.Dispose() }
+}
+
+function Get-PantheonRegistry($Folder, [bool]$Refresh) {
+    $cacheFile = Join-Path $Folder 'seat-registry.json'
+    $cached = Read-PantheonCache $cacheFile
+    # Also supports a checked-out registry synchronized by the owner. Never send an Olympus token to GitHub.
+    if ($env:PANTHEON_REGISTRY_DIR) {
+        try {
+            $registry = Read-PantheonCache (Join-Path $env:PANTHEON_REGISTRY_DIR 'accounts.json')
+            $machines = Read-PantheonCache (Join-Path $env:PANTHEON_REGISTRY_DIR 'machines.json')
+            $seats = @(ConvertFrom-PantheonRegistry $registry $machines)
+            Write-PantheonCache $cacheFile @{ seats=$seats }
+            return $seats
+        } catch {
+            if ($null -ne $cached.seats) { return $cached.seats }
+            throw
+        }
+    }
+    if ($null -ne $cached.seats -and -not $Refresh -and
+            [IO.File]::GetLastWriteTimeUtc($cacheFile) -gt [DateTime]::UtcNow.AddMinutes(-30)) { return $cached.seats }
+    try {
+        $gh = (Get-Command gh.exe -ErrorAction Stop).Source
+        $accounts = Read-PantheonRegistryFile $gh 'accounts.json'
+        $machines = Read-PantheonRegistryFile $gh 'machines.json'
+        $seats = @(ConvertFrom-PantheonRegistry $accounts $machines)
+        Write-PantheonCache $cacheFile @{ seats=$seats }
+        return $seats
+    } catch {
+        if ($null -ne $cached.seats) { return $cached.seats }
+        throw 'Sign in to GitHub CLI with access to Company Dashboard, or set PANTHEON_REGISTRY_DIR to a local Company Dashboard checkout.'
+    }
+}
+
+function Get-PantheonReadings([Security.SecureString]$Token) {
+    $request = @{ jsonrpc='2.0'; id=1; method='tools/call'; params=@{
+        name='olympus_ai_usage'; arguments=@{crossDomain=$true}
+    }} | ConvertTo-Json -Depth 5 -Compress
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Token)
+    try {
+        $headers = @{ Authorization = 'Bearer ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+            Accept = 'application/json, text/event-stream' }
+        $reply = Invoke-RestMethod -Method Post -Uri 'https://olympus-pantheon.up.railway.app/api/mcp' -Headers $headers -Body $request -ContentType 'application/json' -MaximumRedirection 0 -TimeoutSec 12 -ErrorAction Stop
+    } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+    if ($reply.error -or $reply.result.isError -or $reply.result.structuredContent.quotas.readings -isnot [array]) {
+        throw 'Olympus could not return quota readings.'
+    }
+    return $reply.result.structuredContent.quotas.readings
+}
+
+function Get-PantheonRows($Seats, $Readings, $Previous, [long]$Now, [bool]$Unavailable) {
+    $prior = @{}
+    foreach ($row in $Previous) { if ($row.id) { $prior[$row.id] = $row } }
+    $rows = foreach ($seat in $Seats) {
+        $reading = $Readings | Where-Object { $seat.collector -and $_.collector -eq $seat.collector -and $_.tool -eq $seat.tool } |
+            Sort-Object observedAt -Descending | Select-Object -First 1
+        $pools = if ($seat.tool -eq 'antigravity') { 'Gemini', 'Claude and GPT' } else { 'main' }
+        foreach ($pool in $pools) {
+            $id = $seat.id
+            $name = $seat.name
+            if ($pool -ne 'main') {
+                $suffix = if ($pool -eq 'Gemini') { 'gemini' } else { 'claude-gpt' }
+                $id = "$($seat.id):$suffix"
+                $name = "$($seat.name) · $pool"
+            }
+            # Olympus removes internal window ids from MCP results. Match the published names (never list order).
+            $windows = if ($pool -eq 'main') {
+                $reading.windows | Where-Object { $_.name -in 'Week','Session' }
+            } else { $reading.windows | Where-Object { $_.name -like "$pool *" } }
+            $week = $windows | Where-Object kind -eq 'weekly' | Select-Object -First 1
+            $session = $windows | Where-Object kind -eq 'session' | Select-Object -First 1
+            $weekly = Get-PantheonPercent $week.usedPercent
+            $five = Get-PantheonPercent $session.usedPercent
+            $reset = ConvertTo-PantheonTimestamp $week.resetsAt
+            $sessionReset = ConvertTo-PantheonTimestamp $session.resetsAt
+            if ($session.resetPassed -or ($sessionReset -and $sessionReset -le $Now)) { $five = $null }
+            $observed = ConvertTo-PantheonTimestamp $reading.observedAt
+            $stale = $Unavailable -or $week.resetPassed -or ($reset -and $reset -le $Now) -or -not $reading.observedAt -or $reading.errorCode -or $null -eq $observed -or
+                $Now - $observed -gt 1800 -or $observed -gt $Now + 60 -or $null -eq $weekly
+            if ($null -eq $observed) { $observed = $prior[$id].lastRead }
+            if ($null -eq $observed) { $observed = ConvertTo-PantheonTimestamp $reading.receivedAt }
+            $old = $prior[$id]
+            $historyReset = if ($null -ne $reset) { $reset } else { $old.reset }
+            $history = @(if ($old -and ($null -eq $historyReset -or $historyReset -gt $Now) -and
+                    ($null -eq $reset -or ($null -ne $old.reset -and [Math]::Abs($old.reset - $reset) -le 3600))) {
+                foreach ($point in $old.history) {
+                    if ($point.t -ge $Now - 604800 -and ($stale -or $point.t -lt $observed) -and
+                            ($null -eq $reset -or $point.t -ge $reset - 604800)) { $point }
+                }
+            })
+            if ($stale) { $weekly = $null; $five = $null }
+            else { $history += [pscustomobject]@{t=$observed; p=$weekly} }
+            # The shared detail card accepts the same scoped-limit shape as the single-seat collectors.
+            $scoped = @(if (-not $stale -and $pool -eq 'main') {
+                foreach ($limit in $reading.windows) {
+                    if (-not $limit.name -or $limit.name -in 'Week','Session' -or $limit.resetPassed) { continue }
+                    $used = Get-PantheonPercent $limit.usedPercent
+                    $limitReset = ConvertTo-PantheonTimestamp $limit.resetsAt
+                    if ($null -eq $used -or ($limitReset -and $limitReset -le $Now)) { continue }
+                    [pscustomobject]@{id=("$($limit.kind):$($limit.name)"); name=$limit.name; kind=$limit.kind
+                        used=$used; left=(100.0 - $used); resets_at=$limit.resetsAt; window_seconds=$limit.windowSeconds}
+                }
+            })
+            if ($null -eq $reset -and $old) { $reset = $old.reset }
+            [pscustomobject]@{id=$id; seatId=$seat.id; name=$name; machine=$seat.machine; weekly=$weekly;
+                fiveHour=$five; reset=$reset; sessionReset=$sessionReset; lastRead=$observed;
+                stale=[bool]$stale; history=$history; scoped=$scoped}
+        }
+    }
+    $rows | Sort-Object @{Expression={$_.stale}}, @{Expression={$_.weekly};Descending=$true}, name, id
+}
+
+function Get-PantheonSnapshot([bool]$Refresh) {
+    $folder = Join-Path $env:LOCALAPPDATA 'PantheonWidget'
+    [void][IO.Directory]::CreateDirectory($folder)
+    $state = [ordered]@{ schema_version=1; status='ok'; message=''; seats=@() }
+    $token = Get-PantheonToken
+    if ($null -eq $token) {
+        $state.status = 'no_token'
+        $state.message = 'Create a read-only Olympus token under Settings > AI tool access (olympus.read), then add it here.'
+        return $state
+    }
+    try { $seats = @(Get-PantheonRegistry $folder $Refresh) }
+    catch {
+        $state.status = 'error'; $state.message = 'Seat registry unavailable. Sign in to GitHub CLI with access to Company Dashboard, or set PANTHEON_REGISTRY_DIR to its local checkout.'
+        return $state
+    }
+    $file = Join-Path $folder 'seat-readings.json'
+    $previous = Read-PantheonCache $file
+    try { $readings = @(Get-PantheonReadings $token) }
+    catch {
+        $state.status = 'error'; $state.message = 'Olympus readings unavailable. Check the connection and confirm the token has olympus.read permission.'
+        $readings = @()
+    }
+    $state.seats = @(Get-PantheonRows $seats $readings $previous.seats ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) ($state.status -eq 'error'))
+    if ($state.status -eq 'ok') { Write-PantheonCache $file @{ seats=$state.seats } }
+    return $state
+}
+
+if ($MyInvocation.InvocationName -ne '.') {
+    $ErrorActionPreference = 'Stop'
+    try { $snapshot = Get-PantheonSnapshot $Force.IsPresent }
+    catch { $snapshot = @{schema_version=1; status='error'; message='Pantheon could not load the seat readings. Try refreshing.'; seats=@()} }
+    $json = ConvertTo-Json -InputObject $snapshot -Depth 9 -Compress
+    $bytes = [Text.Encoding]::UTF8.GetBytes($json + [char]10)
+    $stdout = [Console]::OpenStandardOutput()
+    $stdout.Write($bytes, 0, $bytes.Length)
+    $stdout.Flush()
+}

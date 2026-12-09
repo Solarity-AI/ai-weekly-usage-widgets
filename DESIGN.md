@@ -55,6 +55,7 @@ scripts are generated from it by `tools/sync.ps1`.
 | Claude | #D97757 | card mark, pill dot, section headers, reset marker |
 | Codex | #6E7BF2 | the same |
 | Antigravity | #3FB68B | the same |
+| Pantheon | #55B9C9 | the same |
 
 - **Accent as text:** section titles use the accent mixed toward white (dark) or black (light) until it reaches 5:1
   against the card (`Get-AccentText`); a test checks all 3 accents reach 4.5:1 on both themes.
