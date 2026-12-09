@@ -7,6 +7,7 @@
     $rows = @(
         @{seatId='atlas'; name='Atlas'; weekly=0; fiveHour=99; lastRead=$epoch},
         @{seatId='atmos'; name='Atmos'; weekly=84; lastRead=$epoch},
+        @{seatId='zeta'; name='Artemis'; weekly=84; lastRead=$epoch},
         @{seatId='dual'; name='Hyperion · Gemini'; weekly=19; lastRead=$epoch},
         @{seatId='dual'; name='Hyperion · Claude and GPT'; weekly=93; lastRead=$epoch},
         @{seatId='empty'; name='Elm'; weekly=$null; fiveHour=100},
@@ -19,17 +20,17 @@
         Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
         $metrics = $script:PillState.metrics
         $labels = $metrics.label -join ' '
-        Check "stable, distinct labels identify every account, compact=$compact" ($labels -eq 'AT ATM HY ELM OLD OR') $labels
+        Check "weekly usage descends, name breaks ties, unknowns come last, compact=$compact" ($labels -eq 'HY AR ATM OR AT ELM OLD') $labels
         $text = $metrics.value -join ' '
-        Check "weekly-only pill uses the higher pool, keeps zero, marks old data, compact=$compact" ($text -eq '0% 84% 93% — — 58%*') $text
+        Check "weekly-only pill uses the higher pool, keeps zero, marks old data, compact=$compact" ($text -eq '93% 84% 84% 58%* 0% — —') $text
         $colors = $metrics.level -join ' '
-        Check "pill uses family levels, compact=$compact" ($colors -eq 'green orange red gray gray amber') $colors
+        Check "pill uses family levels, compact=$compact" ($colors -eq 'red orange orange amber green gray gray') $colors
         $desc = [Windows.Automation.AutomationProperties]::GetName($pv.UI.Pill)
         Check "accessible pill gives full names and reading age, compact=$compact" ($desc -like '*Hyperion 93% weekly*Orion 58% weekly, last read 2h 0m ago*' -and $desc -notlike '*99%*') $desc
         $cells = $pv.UI.PillContent.Children
         $actualText = @($cells | ForEach-Object { $_.Child.Child.Children[1].Text }) -join ' '
         Check "visible pill cells render all weekly values with the level brush, compact=$compact" (
-            $actualText -eq $text -and $cells[2].Child.Child.Children[1].Foreground -eq $theme.redChipB) $actualText
+            $actualText -eq $text -and $cells[0].Child.Child.Children[1].Foreground -eq $theme.redChipB) $actualText
         $pv.UI.Pill.Measure([Windows.Size]::new([double]::PositiveInfinity,35))
         Check "pill expands to its measured cells, compact=$compact" ($pv.UI.Pill.DesiredSize.Width -ge $cells.Count * 36) $pv.UI.Pill.DesiredSize.Width
         Set-PantheonPillState @{} @() $theme @{status='no_token'} $time.UtcDateTime
@@ -37,5 +38,11 @@
             $cells.Count -eq 1 -and $cells[0].Text -eq 'Pantheon · Add token') $cells[0].Text
         $pv.Win.Close()
     }
+    [array]::Reverse($rows)
+    $refreshed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
+    Check 'unchanged readings keep their order when collection order reverses' (($refreshed.label -join ' ') -eq $labels) ($refreshed.label -join ' ')
+    ($rows | Where-Object { $_.seatId -eq 'atlas' }).weekly = 97
+    $changed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
+    Check 'updated usage moves the account while preserving its abbreviation' (($changed.label -join ' ') -eq 'AT HY AR ATM OR ELM OLD') ($changed.label -join ' ')
     $script:Pills = @()
 }

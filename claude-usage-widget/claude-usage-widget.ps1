@@ -56,6 +56,13 @@ if ($args.Count -ge 2 -and $args[0] -eq '--render') {
         if ($args[$ai] -eq '--scales') { $script:RenderScales = @(([string]$args[$ai + 1]) -split ',' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ }) }
     }
 }
+elseif ($script:ProductKey -eq 'pantheon' -and $args.Count -ge 1 -and $args[0] -eq '-Snapshot') {
+    if ($args.Count -ne 2 -or [string]::IsNullOrWhiteSpace($args[1])) {
+        [Console]::Error.WriteLine('Usage: pantheon-widget.ps1 -Snapshot <folder>')
+        exit 2
+    }
+    $script:TestMode = 'snapshot'; $script:TestArg = [string]$args[1]
+}
 elseif ($args.Count -ge 1 -and $args[0] -eq '--probe') { $script:TestMode = 'probe'; if ($args.Count -ge 2) { $script:TestArg = [string]$args[1] } }
 
 # ---------------------------------------------------------------- single instance / STA
@@ -2667,6 +2674,12 @@ function Get-PillBySender {
     return $null
 }
 
+function Initialize-CardControls($Card) {
+    $script:UI = @{}
+    foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $Card.FindName($n) }
+    $script:UI.CardTitle.Text = $script:WindowTitle
+}
+
 function New-PillVisual {
     # The pill's window and named elements, not shown (New-Pill shows it; --render draws it off screen).
     $win = New-FromXaml $script:PillXaml
@@ -3616,6 +3629,7 @@ function Update-View {
         $ui.FooterText.Text = "$foot $dot click to refresh"
         Set-CardFit
     } catch {
+        if ($script:TestMode -eq 'snapshot') { throw }
         Write-Log "render error: $($_.Exception.Message)"
     }
 }
@@ -4069,9 +4083,7 @@ function Invoke-Render {
         $script:AlertsSent = @{}; $script:HistoryDirty = $false
         $script:Pills = New-Object System.Collections.ArrayList
         $card = New-FromXaml $script:CardXaml
-        $script:UI = @{}
-        foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
-        $script:UI.CardTitle.Text = $script:WindowTitle
+        Initialize-CardControls $card
         $lay = Get-CardLayout $script:RenderMonitor[0] $script:RenderMonitor[1] $script:RenderWorkArea[0] $script:RenderWorkArea[1]
         Set-CardLayout $lay
         $cardRoot = $card.Content
@@ -4305,9 +4317,7 @@ function Start-Widget {
             }
         })
     }
-    $script:UI = @{}
-    foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
-    $script:UI.CardTitle.Text = $script:WindowTitle
+    Initialize-CardControls $card
     # A 1536x960 laptop monitor less the taskbar and the strip until the first show; resized for the pill's monitor
     # on every show. Get-CardLayout needs all 4 sizes: a missing work area is 0 and the card 0 wide (the chart then
     # gets a negative width and the widget died on start).
@@ -4369,6 +4379,20 @@ function Start-Widget {
 }
 
 # Test modes set $script:TestExit; their output never mixes with the exit code.
+if ($script:TestMode -eq 'snapshot') {
+    try {
+        . $script:CollectorPath
+        $script:Data = Get-PantheonSnapshot $false
+        $script:Settings = (Read-SettingsFile $script:SettingsPath $null $script:DefaultPollSeconds).settings
+        Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+        $area = [Windows.SystemParameters]::WorkArea
+        Export-PantheonSnapshot $script:TestArg $area.Width $area.Height
+        exit 0
+    } catch {
+        [Console]::Error.WriteLine("Snapshot failed: $($_.Exception.Message)")
+        exit 1
+    }
+}
 if ($script:TestMode -eq 'render') { Invoke-Render $script:TestArg | Out-Null; exit $script:TestExit }
 if ($script:TestMode -eq 'probe') { Invoke-Probe $script:TestArg | Out-Null; exit $script:TestExit }
 # A start-up error ends the process ($ErrorActionPreference Stop): log it, so widget.log says why instead of nothing.

@@ -250,7 +250,8 @@ function Register-ReleaseUpdate {
         $code = $LASTEXITCODE
     } catch { $out = @($_.Exception.Message); $code = 1 }
     if ($code -eq 0) { Write-Ok 'Daily release check at 00:00 is on (task "Codex usage widget release update")'; return }
-    $why = (@($out | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) | Select-Object -Last 2) -join ' '
+    # The updater ends with the failing source line and cause. Earlier retry messages may describe a different lock.
+    $why = $out | ForEach-Object { "$_".Trim() } | Where-Object { $_ } | Select-Object -Last 1
     Write-Note ('Daily release check not turned on (exit {0}): {1}' -f $code, $why)
 }
 
