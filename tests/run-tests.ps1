@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 <#
 .SYNOPSIS
-    Runs every check: generated files up to date, packaging, the release updater, then the Claude, Codex and
-    Antigravity test suites.
+    Runs every check: generated files up to date, packaging, the release updater, then the Claude, Codex,
+    Antigravity and Pantheon test suites.
 .DESCRIPTION
     Simulated tests only: fake sign-in folders with placeholder values, fake CLIs, a fake Antigravity language server
     on 127.0.0.1, no other network, nothing installed.
     Run it in Windows PowerShell 5.1 (it needs WPF):
-        powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 [-Suite All|Claude|Codex|Antigravity]
+        powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 [-Suite All|Claude|Codex|Antigravity|Pantheon]
     -Suite runs one widget's suite (the shared checks always run). An installed, running widget can stay open (own app name, mutex and LOCALAPPDATA).
 #>
-param([ValidateSet('All', 'Claude', 'Codex', 'Antigravity')][string]$Suite = 'All')
+param([ValidateSet('All', 'Claude', 'Codex', 'Antigravity', 'Pantheon')][string]$Suite = 'All')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) ('usage-widget-tests-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -41,7 +41,14 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'FAIL packaging or version check (tools\pa
 # The README inside the zip has no docs\ or macos\ folder beside it: every link must be absolute (QA-09).
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $z = [IO.Compression.ZipFile]::OpenRead((Join-Path $root 'dist\ai-usage-taskbar-widgets.zip'))
-try { $rd = New-Object IO.StreamReader($z.GetEntry('README.md').Open()); $zr = $rd.ReadToEnd(); $rd.Dispose() } finally { $z.Dispose() }
+try {
+    $rd = New-Object IO.StreamReader($z.GetEntry('README.md').Open()); $zr = $rd.ReadToEnd(); $rd.Dispose()
+    foreach ($entry in @('Install Pantheon widget.cmd', 'pantheon-widget/install.ps1', 'pantheon-widget/pantheon-widget.ps1',
+            'pantheon-widget/pantheon-usage.ps1', 'pantheon-widget/pantheon-credentials.ps1', 'pantheon-widget/pantheon-alerts.ps1',
+            'pantheon-widget/pantheon-view.ps1', 'pantheon-widget/watchdog.ps1', 'pantheon-widget/uninstall.ps1')) {
+        if (-not $z.GetEntry($entry)) { Write-Host "FAIL missing Pantheon release entry: $entry"; $fail++ }
+    }
+} finally { $z.Dispose() }
 $rel = @([regex]::Matches($zr, '(?:src|href)="([^"]+)"|\]\(([^)\s]+)\)') | ForEach-Object { if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Groups[2].Value } } | Where-Object { $_ -notmatch '^(?:https?:|mailto:|#)' })
 if ($rel.Count -gt 0) { Write-Host "FAIL zip README has relative links: $($rel -join ', ')"; $fail++ } else { Write-Host 'Zip README links OK (all absolute)' }
 # Every widget zip ships the release updater next to its installer (install.ps1 runs its -Register).
@@ -59,7 +66,8 @@ else { Write-Host ('Release updater OK ({0} checks)' -f ([regex]::Matches($out, 
 $suites = @(
     @{ name = 'Claude'; file = 'test-claude.ps1'; dir = 'claude-usage-widget' },
     @{ name = 'Codex';  file = 'test-codex.ps1';  dir = 'codex-usage-widget' },
-    @{ name = 'Antigravity'; file = 'test-antigravity.ps1'; dir = 'antigravity-usage-widget' }
+    @{ name = 'Antigravity'; file = 'test-antigravity.ps1'; dir = 'antigravity-usage-widget' },
+    @{ name = 'Pantheon'; file = 'test-pantheon.ps1'; dir = 'pantheon-widget' }
 )
 foreach ($s in @($suites | Where-Object { $Suite -eq 'All' -or $_.name -eq $Suite })) {
     $out = & $ps -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $s.file) -Dir (Join-Path $root $s.dir) -Root (Join-Path $work $s.dir) 2>&1 | Out-String -Width 250

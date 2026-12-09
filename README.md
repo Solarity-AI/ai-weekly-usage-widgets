@@ -11,7 +11,7 @@
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-555555)](macos/README.md)
 [![GNOME 42-49](https://img.shields.io/badge/GNOME-42--49-4A86CF)](#gnome-top-bar-linux)
 
-See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance is used, and when it runs out at your current pace, right on the Windows taskbar. A native **macOS menu-bar app** covers Claude on a Mac, and a **GNOME top-bar extension** covers all 3 on Linux. Everything runs on your own computer: no server, no telemetry, nothing to sign up for.
+See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance is used, and when it runs out at your current pace, right on the Windows taskbar. A native **macOS menu-bar app** covers Claude on a Mac, and a **GNOME top-bar extension** covers all 3 on Linux. The single-account widgets run on your own computer. On Windows, **Pantheon** also brings all the AI seats in your Company Dashboard into one card using readings from Olympus.
 
 **[Website](https://solarity-ai.github.io/ai-weekly-usage-widgets/)** · **[Download the latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)** · **[Mac version](macos/README.md)** · **[Linux (GNOME)](#gnome-top-bar-linux)** · [Changelog](CHANGELOG.md)
 
@@ -26,9 +26,17 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 ## Quick start
 
-- **Windows:** download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip), unzip it, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd** and/or **Install Antigravity widget.cmd**. Details in [Install](#install).
+- **Windows:** download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip), unzip it, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd**, **Install Antigravity widget.cmd** or **Install Pantheon widget.cmd**. Details in [Install](#install).
 - **macOS 13+:** clone this repo and run `./macos/install.sh` in Terminal. Details in [macos/README.md](macos/README.md#install).
 - **Linux (GNOME 42–49):** clone this repo and run `sh linux/install.sh`. Details in [GNOME top bar (Linux)](#gnome-top-bar-linux).
+
+## Pantheon: every AI seat's usage in one widget
+
+Install **Pantheon** from the combined Windows download. Its taskbar ring shows the highest current weekly usage. The hot count tells you how many seats are over 75%.
+
+Click the pill to see seats ordered by weekly usage, including their machine or account, pace, reset time and last reading. The 5-hour chip shows any current session reading, including 0%. Antigravity's Gemini and Claude and GPT pools have separate rows. An unreadable reading or one older than 30 minutes shows *Unknown*. Click a seat for its limit bars and weekly burn-up chart. Alerts at 75% and 90% are tracked per seat.
+
+<img src="docs/images/pantheon-overview-1536.png" width="720" alt="Pantheon showing weekly usage across 8 example seats, with 2 seats over 75% and 2 pools awaiting readings.">
 
 ## What you get
 
@@ -50,6 +58,7 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 - **Claude widget:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code) signed in on this PC with a Claude subscription (Pro, Max, Team or Enterprise).
 - **Codex widget:** the Codex app or CLI signed in on this PC with a ChatGPT plan.
 - **Antigravity widget:** [Antigravity](https://antigravity.google/) signed in and **running** on this PC. The widget asks Antigravity's own local language server, so while Antigravity is closed the card keeps the last reading, marked as not up to date, and says to open Antigravity (with no reading yet the pill says *open Antigravity*).
+- **Pantheon widget:** GitHub CLI signed in with read access to Company Dashboard, or a local checkout named by the `PANTHEON_REGISTRY_DIR` environment variable. Open the token page from the widget and create a token in Olympus Settings → AI tool access with only the `olympus.read` permission. Paste it into the widget. Pantheon reads quotas from Olympus without connecting to individual machines. Windows encrypts the saved token for the signed-in user. The chart builds up from readings saved on this PC.
 
 Install any of the widgets; they are independent.
 
@@ -60,7 +69,7 @@ Install any of the widgets; they are independent.
 ## Install
 
 1. Download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip) from the [latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest), or `claude-usage-widget.zip` or `codex-usage-widget.zip` for just one widget. Unzip it anywhere. To check the download, compare `Get-FileHash` with the release's `SHA256SUMS.txt`.
-2. In the unzipped folder, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd** and/or **Install Antigravity widget.cmd**. If Windows asks whether to run a file from the internet, choose **Run** (or **More info → Run anyway**).
+2. In the unzipped folder, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd**, **Install Antigravity widget.cmd** or **Install Pantheon widget.cmd**. If Windows asks whether to run a file from the internet, choose **Run** (or **More info → Run anyway**).
 
 Prefer a terminal? Open the unzipped folder in one: on Windows 11, right-click an empty spot and choose **Open in Terminal**; on Windows 10, hold **Shift**, right-click an empty spot and choose **Open PowerShell window here**. Then run the installer for each widget you want:
 
@@ -76,7 +85,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\codex-usage-widget\install
 powershell -NoProfile -ExecutionPolicy Bypass -File .\antigravity-usage-widget\install.ps1
 ```
 
-Each installer copies the widget to `%LOCALAPPDATA%\ClaudeUsageWidget` (or `CodexUsageWidget`, `AntigravityUsageWidget`). It adds a Startup shortcut, a Start menu entry and a per-user watchdog task (every 5 minutes it restarts the widget if it stopped or hung, but never after *Exit* or with *Start with Windows* off), starts the widget, and checks that live data arrives. Running it again updates the widget in place and keeps your settings. An update keeps the installed version until the new one has started: if the update fails part-way, or the new widget does not stay running, the previous version is put back and restarted. `-ExecutionPolicy Bypass` applies to that one command only; it changes no system setting.
+Each installer copies the widget to `%LOCALAPPDATA%\ClaudeUsageWidget` (or `CodexUsageWidget`, `AntigravityUsageWidget`, `PantheonWidget`). It adds a Startup shortcut, a Start menu entry and a per-user watchdog task (every 5 minutes it restarts the widget if it stopped or hung, but never after *Exit* or with *Start with Windows* off), starts the widget, and checks that live data arrives. Running it again updates the widget in place and keeps your settings. An update keeps the installed version until the new one has started: if the update fails part-way, or the new widget does not stay running, the previous version is put back and restarted. `-ExecutionPolicy Bypass` applies to that one command only; it changes no system setting.
 
 **Updates:** the installer adds a daily 00:00 check, the per-user task "Claude usage widget release update" (or "Codex …", "Antigravity …"). It installs a new release when there is one, after checking it against `SHA256SUMS.txt`, and keeps your settings. If the PC is off at 00:00, it runs at the next sign-in or wake. Its log is `%LOCALAPPDATA%\Solarity\widget-updates\claude-usage-widget\update.log`. Turn it off with the command below (running the installer again turns it back on):
 
@@ -147,15 +156,15 @@ The pace forecast compares your use with even use over the week. It takes your s
 
 ## Develop
 
-The three widgets share one codebase. `claude-usage-widget\` is the source. In `codex-usage-widget\` and `antigravity-usage-widget\`, everything except the collector (`codex-usage.ps1`, `antigravity-usage.ps1`) and the product block at the top of the widget is generated:
+The Windows widgets share one codebase. Pantheon adds its collector, credential store, overview and per-seat alerts in `pantheon-widget\`. `claude-usage-widget\` is the source. In `codex-usage-widget\` and `antigravity-usage-widget\`, everything except the collector (`codex-usage.ps1`, `antigravity-usage.ps1`) and the product block at the top of the widget is generated:
 
 | Command | What it does |
 |---|---|
-| `powershell -NoProfile -ExecutionPolicy Bypass -File tools\sync.ps1` | Regenerates the Codex and Antigravity widgets, installers, uninstallers and watchdogs from the Claude ones, and copies the release updater `shared\widget-release-update.ps1` into each widget folder; checks that every script parses and has a UTF-8 BOM |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tools\sync.ps1` | Regenerates the Codex, Antigravity and Pantheon widgets, installers, uninstallers and watchdogs from the Claude ones, and copies the release updater `shared\widget-release-update.ps1` into each widget folder; checks that every script parses and has a UTF-8 BOM |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1` | Builds the release zips and checksums in `dist\`; checks that the version matches `CHANGELOG.md` |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1` | What CI runs: `tests\run-tests.ps1`, then `tools\lint.ps1` (lint is skipped with a warning when PSScriptAnalyzer is missing locally), then the privacy check `tools/privacy-check.sh` (no tokens or user folders in tracked files) |
-| `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1` | The tests alone: `sync.ps1 -Check`, the version and packaging check, the release updater test (`tests\widget-release-update-test.ps1`), then the 3 test suites (simulated: fake sign-ins, CLIs and a fake local Antigravity server, no network) |
-| `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 -Suite Claude` | The same shared checks, then only the Claude suite (`-Suite Codex` or `-Suite Antigravity` for the others) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1` | The tests alone: `sync.ps1 -Check`, the version and packaging check, the release updater test (`tests\widget-release-update-test.ps1`), then the 4 test suites (simulated: fake sign-ins, CLIs and a fake local Antigravity server, no network) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 -Suite Claude` | The same shared checks, then only the Claude suite (`-Suite Codex`, `-Suite Antigravity` or `-Suite Pantheon` for the others) |
 | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File claude-usage-widget\claude-usage-widget.ps1 --render <folder> [--monitor <W>x<H>] [--work-area <W>x<H>] [--scales <n>,<n>]` | PNG renders of the pill (100%, 150%, 200%) and the card (125%, or each of `--scales`) for fixture readings in both themes, the card sized for a monitor of W x H DIP (default 1536x960) with a work area of W x H DIP (default 1536x872), plus `render.txt` and `card-sizes.txt` (each card's size and whether it was clipped); draws nothing on screen and writes nothing to the widget's folder |
 | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File claude-usage-widget\claude-usage-widget.ps1 --probe [<file.json>]` | Runs the collector once with `-Diagnostics` and reports the settings file, exit code, time, reading and `diag:`/`warn:` lines as JSON (stdout without a file); exit 0 for a fresh reading, 5 otherwise |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\lint.ps1` | PSScriptAnalyzer with `PSScriptAnalyzerSettings.psd1` (CI runs it too); needs `Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser` once |

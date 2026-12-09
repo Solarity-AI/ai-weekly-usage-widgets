@@ -4,6 +4,10 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Added (Windows):** Pantheon brings every registered AI seat into one taskbar widget, with per-seat alerts, quota history and a last-read time for unavailable readings.
+
+**Fixed (Windows):** Pantheon fits the overview and seat detail cards to their content above the taskbar and shows a muted 5h 0% chip for a measured zero.
+
 ## 1.12.0 (2026-12-07)
 
 - **Changed (Windows):** an old reading no longer passes for a current one: the pill's short line says how old it is ("old · 3h 0m ago"), in the warning colour.

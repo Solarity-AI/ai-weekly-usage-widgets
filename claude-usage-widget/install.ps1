@@ -424,6 +424,10 @@ else {
     $data = $null
     try { $data = $outTask.Result | ConvertFrom-Json } catch { }
     if ($null -eq $data) { Write-Note "Collector returned no valid data (exit $code)." }
+    elseif ($null -ne $data.PSObject.Properties['seats']) {
+        if ($data.status -eq 'ok') { Write-Ok ('Connected: {0} seat rows.' -f @($data.seats).Count) }
+        else { Write-Note $data.message }
+    }
     elseif ($code -eq 0 -and $null -ne $data.weekly) {
         Write-Ok ('Live data OK: {0:0.#}% of the weekly allowance used ({1})' -f (100.0 - [double]$data.weekly.left), $data.source)
     } elseif ($code -eq 0) {

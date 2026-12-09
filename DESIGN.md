@@ -36,6 +36,8 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
   goes; the verdict (share used, pace) always stays.
 - Each section leads with its verdict (share used, *On pace*, the limit's share used), details after.
 
+Pantheon's Windows overview and seat detail cards fit their content above the taskbar. The work area caps their height, and the rows scroll when needed. The table and chart share a maximum card width of 1550 zoomed DIP. Token setup uses a narrower card sized to its instructions.
+
 ## Tokens
 
 Colours are roles in `$script:Themes` in `claude-usage-widget\claude-usage-widget.ps1`; the Codex and Antigravity
@@ -55,6 +57,7 @@ scripts are generated from it by `tools/sync.ps1`.
 | Claude | #D97757 | card mark, pill dot, section headers, reset marker |
 | Codex | #6E7BF2 | the same |
 | Antigravity | #3FB68B | the same |
+| Pantheon | #55B9C9 | the same |
 
 - **Accent as text:** section titles use the accent mixed toward white (dark) or black (light) until it reaches 5:1
   against the card (`Get-AccentText`); a test checks all 3 accents reach 4.5:1 on both themes.
