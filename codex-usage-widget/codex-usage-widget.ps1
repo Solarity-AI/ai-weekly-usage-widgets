@@ -3861,6 +3861,11 @@ function Initialize-Menu {
         $m.MenuSignIn.Header = 'Set Olympus token...'
         $m.MenuOpen.Header = 'Open Olympus token page'
         $m.MenuSignIn.add_Click({ Show-PantheonTokenDialog })
+        # Day scores come from Company Dashboard with their own token, never the Olympus one.
+        $scoreItem = New-Object Windows.Controls.MenuItem
+        $scoreItem.Header = 'Set dashboard score token...'; $scoreItem.Icon = [string][char]0xE8D7
+        $scoreItem.add_Click({ Show-PantheonTokenDialog -Kind scores })
+        $script:Menu.Items.Insert($script:Menu.Items.IndexOf($m.MenuSignIn) + 1, $scoreItem)
         foreach ($key in 'MenuPill','MenuDetails','MenuAlertRunOut','MenuSnoozeReset') { $m[$key].Visibility = 'Collapsed' }
     } else { $m.MenuSignIn.add_Click({ Start-SignIn }) }
     if ($script:ProductKey -eq 'antigravity') {

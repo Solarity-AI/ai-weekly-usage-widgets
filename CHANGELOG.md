@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Added (Windows):** Pantheon's overview has a Score column with each AI seat's 0–100 score for today from Company Dashboard, and a seat's detail lists the 6 parts with the points each lost; the pill still shows weekly usage only.
+
 **Changed (Windows):** Pantheon sorts accounts on the pill by weekly usage, highest first, with ties by name and unknown readings last.
 
 **Added (Windows):** Pantheon can save its live taskbar pill and full overview as PNGs with `-Snapshot <folder>`.

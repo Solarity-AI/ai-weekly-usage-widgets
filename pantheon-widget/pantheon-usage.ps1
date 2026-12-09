@@ -231,6 +231,98 @@ function Get-PantheonRows($Seats, $Readings, $Previous, [long]$Now, [bool]$Unava
     $rows | Sort-Object @{Expression={$_.stale}}, @{Expression={$_.weekly};Descending=$true}, name, id
 }
 
+# Company Dashboard counts a score day in Chicago time, so a reply for another day is yesterday's or tomorrow's.
+function Get-PantheonChicagoDay([long]$Now) {
+    $zone = [TimeZoneInfo]::FindSystemTimeZoneById('Central Standard Time')
+    $local = [TimeZoneInfo]::ConvertTime([DateTimeOffset]::FromUnixTimeSeconds($Now), $zone)
+    return $local.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Test-PantheonNumber($Value) {
+    return ($null -ne $Value -and $Value -isnot [bool] -and $Value -isnot [string] -and $Value -is [ValueType])
+}
+
+# Returns one checked score, or nothing when any field is malformed. Points lost follow the dashboard:
+# each part's nominal weight is spread over the parts that had data.
+function ConvertFrom-PantheonDayScore($Seat) {
+    if ([string]$Seat.id -notmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or $Seat.parts -isnot [array]) { return }
+    $score = $Seat.score
+    if ($null -ne $score) {
+        if (-not (Test-PantheonNumber $score) -or $score -lt 0 -or $score -gt 100 -or $score -ne [Math]::Round($score)) { return }
+        $score = [int]$score
+    }
+    $band = [string]$Seat.band
+    if ($band -notin 'green','amber','red','unknown' -or (($null -eq $score) -ne ($band -eq 'unknown'))) { return }
+    $observed = 0.0
+    foreach ($part in $Seat.parts) {
+        if (-not $part.key -or -not $part.label -or -not (Test-PantheonNumber $part.weight) -or $part.weight -le 0) { return }
+        if ($null -ne $part.share) {
+            if (-not (Test-PantheonNumber $part.share) -or $part.share -lt 0 -or $part.share -gt 1) { return }
+            $observed += [double]$part.weight
+        }
+    }
+    $parts = @(foreach ($part in $Seat.parts) {
+        $lost = if ($null -ne $part.share -and $observed -gt 0) { 100.0 * [double]$part.weight / $observed * (1.0 - [double]$part.share) } else { $null }
+        $why = ([string]$part.why) -replace '^Lost [0-9.,]+ points?: ', ''
+        [pscustomobject]@{ key=[string]$part.key; label=[string]$part.label; weight=[double]$part.weight; lost=$lost; why=$why }
+    })
+    $weakest = $parts | Where-Object key -eq ([string]$Seat.weakest) | Select-Object -First 1
+    [pscustomobject]@{ id=[string]$Seat.id; score=$score; band=$band; weakest=$weakest.key
+        weakestWhy=$weakest.why; computedAt=[string]$Seat.computedAt; parts=$parts }
+}
+
+function Get-PantheonDayScores([Security.SecureString]$Token) {
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Token)
+    try {
+        $headers = @{ Authorization = 'Bearer ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr); Accept = 'application/json' }
+        return (Invoke-RestMethod -Method Get -Uri 'https://dashboard.solarityai.com/api/scores/today' -Headers $headers -MaximumRedirection 0 -TimeoutSec 8 -ErrorAction Stop)
+    } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+}
+
+# A score problem only sets scoresStatus: the weekly rows and status never depend on it.
+function Get-PantheonScoreState($Folder, [bool]$Refresh, [long]$Now) {
+    $result = @{ status='ok'; message=''; byId=@{} }
+    $token = Get-PantheonToken -Kind scores
+    if ($null -eq $token) {
+        $result.status = 'no_token'
+        $result.message = 'Add the Company Dashboard score token to see each seat''s score for today.'
+        return $result
+    }
+    $today = Get-PantheonChicagoDay $Now
+    $file = Join-Path $Folder 'day-scores.json'
+    $cached = Read-PantheonCache $file
+    $cacheToday = $cached -and [string]$cached.day -eq $today -and $cached.seats -is [array]
+    $reply = $null
+    if ($cacheToday -and -not $Refresh -and [IO.File]::GetLastWriteTimeUtc($file) -gt [DateTime]::UtcNow.AddMinutes(-5)) { $reply = $cached }
+    else {
+        try {
+            $live = Get-PantheonDayScores $token
+            if ([string]$live.day -ne $today -or $live.seats -isnot [array]) { throw 'Score reply is not for today.' }
+            $reply = [pscustomobject]@{ day=$today; seats=$live.seats }
+            Write-PantheonCache $file $reply
+        } catch {
+            $code = 0
+            try { $code = [int]$_.Exception.Response.StatusCode } catch { $code = 0 }
+            if ($code -in 401,403 -or [string]$_.Exception.Message -match '\((401|403)\)') {
+                $result.status = 'unauthorized'
+                $result.message = 'Company Dashboard refused the score token. Add a current one.'
+                return $result
+            }
+            if ($cacheToday) { $reply = $cached }
+            else {
+                $result.status = 'unavailable'
+                $result.message = 'Scores for today are unavailable right now.'
+                return $result
+            }
+        }
+    }
+    foreach ($seat in $reply.seats) {
+        $checked = ConvertFrom-PantheonDayScore $seat
+        if ($checked -and -not $result.byId.ContainsKey($checked.id)) { $result.byId[$checked.id] = $checked }
+    }
+    return $result
+}
+
 function Get-PantheonSnapshot([bool]$Refresh) {
     $folder = Join-Path $env:LOCALAPPDATA 'PantheonWidget'
     [void][IO.Directory]::CreateDirectory($folder)
@@ -253,8 +345,15 @@ function Get-PantheonSnapshot([bool]$Refresh) {
         $state.status = 'error'; $state.message = 'Olympus readings unavailable. Check the connection and confirm the token has olympus.read permission.'
         $readings = @()
     }
-    $state.seats = @(Get-PantheonRows $seats $readings $previous.seats ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) ($state.status -eq 'error'))
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $state.seats = @(Get-PantheonRows $seats $readings $previous.seats $now ($state.status -eq 'error'))
     if ($state.status -eq 'ok') { Write-PantheonCache $file @{ seats=$state.seats } }
+    try { $scores = Get-PantheonScoreState $folder $Refresh $now }
+    catch { $scores = @{ status='unavailable'; message='Scores for today are unavailable right now.'; byId=@{} } }
+    $state.scoresStatus = $scores.status
+    $state.scoresMessage = $scores.message
+    # Both Antigravity pool rows belong to one seat, so they share its score.
+    foreach ($row in $state.seats) { $row | Add-Member -NotePropertyName score -NotePropertyValue $scores.byId[[string]$row.seatId] -Force }
     return $state
 }
 

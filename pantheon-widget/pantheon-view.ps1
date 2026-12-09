@@ -64,9 +64,60 @@ function New-PantheonPercent {
     return (New-TextBlock $text 18 $T[$level + 'ChipB'] 'SemiBold')
 }
 
+# A seat's 0-100 score for today, colored by the dashboard's band. The pill never shows it.
+function New-PantheonScore {
+    param($Score, $T)
+    $band = if ($null -ne $Score -and $Score.band -in 'green','amber','red') { $Score.band } else { 'gray' }
+    $text = if ($null -ne $Score -and $null -ne $Score.score) { [string]$Score.score } else { '—' }
+    $block = New-TextBlock $text 18 $T[$band + 'ChipB'] 'SemiBold'
+    $tip = if ($null -eq $Score) { 'No score for today' } elseif ($null -eq $Score.score) { 'No score data today' }
+        else { "Score today $($Score.score) of 100" }
+    if ($Score.weakestWhy) { $tip += " · Weakest: $($Score.weakestWhy)" }
+    $block.ToolTip = $tip
+    [Windows.Automation.AutomationProperties]::SetName($block, $tip)
+    return $block
+}
+
+function Format-PantheonLost {
+    param($Lost)
+    if ($null -eq $Lost) { return 'No data' }
+    if ($Lost -lt 0.05) { return 'Full points' }
+    return ('−' + ([Math]::Round([double]$Lost, 1)).ToString('0.#', $script:Inv) + ' pts')
+}
+
+function Add-PantheonScoreDetail {
+    param($HostPanel, $Score, $T)
+    $box = New-Object Windows.Controls.Border
+    $box.CornerRadius = 8; $box.BorderThickness = '1'; $box.BorderBrush = $T.lineB; $box.Background = $T.boxBgB
+    $box.Padding = '12,8,12,10'; $box.Margin = '0,12,0,0'; $box.HorizontalAlignment = 'Left'; $box.MaxWidth = 520
+    $panel = New-Object Windows.Controls.StackPanel
+    $heading = New-Object Windows.Controls.WrapPanel
+    $title = New-TextBlock 'Score today' 15 $T.fgB 'SemiBold'
+    $title.Margin = '0,0,10,0'; $title.VerticalAlignment = 'Center'
+    [void]$heading.Children.Add($title); [void]$heading.Children.Add((New-PantheonScore $Score $T))
+    [void]$panel.Children.Add($heading)
+    if ($null -eq $Score) {
+        [void]$panel.Children.Add((New-TextBlock 'Company Dashboard has no score for this seat today.' 14.7 $T.dimB))
+    }
+    foreach ($part in $Score.parts) {
+        $line = New-Object Windows.Controls.DockPanel
+        $line.Margin = '0,6,0,0'
+        $lostColor = if ($null -eq $part.lost) { $T.dimB } elseif ($part.lost -ge 5) { $T.amberChipB } else { $T.fgB }
+        $points = New-TextBlock (Format-PantheonLost $part.lost) 14.7 $lostColor 'SemiBold'
+        $points.Margin = '12,0,0,0'
+        [Windows.Controls.DockPanel]::SetDock($points, 'Right')
+        [void]$line.Children.Add($points)
+        [void]$line.Children.Add((New-TextBlock $part.label 14.7 $T.fgB 'SemiBold'))
+        [void]$panel.Children.Add($line)
+        if ($part.why) { [void]$panel.Children.Add((New-TextBlock $part.why 14 $T.dimB)) }
+    }
+    $box.Child = $panel
+    [void]$HostPanel.Children.Add($box)
+}
+
 function New-PantheonGrid {
     $grid = New-Object Windows.Controls.Grid
-    foreach ($weight in @(2.6, 1.7, 0.95, 0.95, 1.35, 1.45, 1.6, 0.2)) {
+    foreach ($weight in @(2.6, 1.7, 0.95, 0.85, 0.95, 1.35, 1.45, 1.6, 0.2)) {
         $col = New-Object Windows.Controls.ColumnDefinition
         $col.Width = New-Object Windows.GridLength($weight, 'Star')
         [void]$grid.ColumnDefinitions.Add($col)
@@ -87,7 +138,8 @@ function Add-PantheonRow {
     $machine = New-TextBlock $Seat.machine 15 $T.dimB
     $weekly = New-PantheonPercent $Seat.weekly $T
     $session = New-PantheonPercent $Seat.fiveHour $T
-    $read = Format-PantheonAge $Seat.lastRead $Now
+    $score = New-PantheonScore $Seat.score $T
+    $read =Format-PantheonAge $Seat.lastRead $Now
     if (-not $Fresh -and $null -ne $Seat.weekly) { $read = "Saved · $read" }
     $summary = if ($Fresh) {
         $window = New-PantheonWindow $Seat.weekly $Seat.reset 604800
@@ -108,7 +160,7 @@ function Add-PantheonRow {
         [void]$heading.Children.Add($identity); [void]$body.Children.Add($heading)
         $metrics = New-Object Windows.Controls.WrapPanel
         $metrics.Margin = '0,2,0,1'
-        foreach ($metric in @(@('Weekly', $weekly), @('5-hour', $session))) {
+        foreach ($metric in @(@('Weekly', $weekly), @('Score', $score), @('5-hour', $session))) {
             $pair = New-Object Windows.Controls.StackPanel
             $pair.Orientation = 'Horizontal'; $pair.Margin = '0,0,14,0'
             $label = New-TextBlock $metric[0] 14.7 $T.dimB
@@ -124,11 +176,12 @@ function Add-PantheonRow {
         Add-PantheonCell $body $account 0
         Add-PantheonCell $body $machine 1
         Add-PantheonCell $body $weekly 2
-        Add-PantheonCell $body $session 3
-        Add-PantheonCell $body (New-TextBlock $paceText 15 $paceColor 'SemiBold') 4
-        Add-PantheonCell $body (New-TextBlock $resetText 15 $T.fgB) 5
-        Add-PantheonCell $body (New-TextBlock $read 15 $T.dimB) 6
-        Add-PantheonCell $body (New-TextBlock '›' 22 $T.dimB) 7
+        Add-PantheonCell $body $score 3
+        Add-PantheonCell $body $session 4
+        Add-PantheonCell $body (New-TextBlock $paceText 15 $paceColor 'SemiBold') 5
+        Add-PantheonCell $body (New-TextBlock $resetText 15 $T.fgB) 6
+        Add-PantheonCell $body (New-TextBlock $read 15 $T.dimB) 7
+        Add-PantheonCell $body (New-TextBlock '›' 22 $T.dimB) 8
     }
     $row = New-PantheonAction $body $T
     $row.Padding = if ($Narrow) { '8,7' } elseif ($script:CardLayout.height -ge 900) { '12,18' } else { '12,10' }
@@ -140,18 +193,25 @@ function Add-PantheonRow {
 }
 
 function Show-PantheonTokenDialog {
+    param([ValidateSet('olympus','scores')][string]$Kind = 'olympus')
     # A separate, activatable window accepts a paste while the taskbar card stays non-activating.
     $dialog = New-FromXaml @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Set Olympus token" Width="420" SizeToContent="Height" WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Topmost="True" FontFamily="Segoe UI">
   <StackPanel Margin="20">
-    <TextBlock Text="Read-only Olympus token" FontSize="17" FontWeight="SemiBold"/>
-    <TextBlock Margin="0,8" TextWrapping="Wrap" Text="Paste a token with olympus.read access. Windows encrypts it for your account."/>
+    <TextBlock x:Name="Heading" Text="Read-only Olympus token" FontSize="17" FontWeight="SemiBold"/>
+    <TextBlock x:Name="Help" Margin="0,8" TextWrapping="Wrap" Text="Paste a token with olympus.read access. Windows encrypts it for your account."/>
     <PasswordBox x:Name="Token" Padding="6"/>
     <TextBlock x:Name="Message" TextWrapping="Wrap" Margin="0,5"/>
     <Button x:Name="Save" Content="Save token" HorizontalAlignment="Right" Padding="12,5"/>
   </StackPanel>
 </Window>
 '@
+    if ($Kind -eq 'scores') {
+        $dialog.Title = 'Set dashboard score token'
+        $dialog.FindName('Heading').Text = 'Company Dashboard score token'
+        $dialog.FindName('Help').Text = 'Paste the token that reads today''s seat scores from Company Dashboard. Windows encrypts it for your account.'
+    }
+    $dialog.Tag = $Kind
     $dialog.FindName('Save').add_Click({
         param($sender, $e)
         $win = [Windows.Window]::GetWindow($sender)
@@ -159,7 +219,7 @@ function Show-PantheonTokenDialog {
         if ($box.SecurePassword.Length -eq 0) { $win.FindName('Message').Text = 'Paste the read-only token first.'; return }
         try {
             . (Join-Path $PSScriptRoot 'pantheon-credentials.ps1')
-            Save-PantheonToken -Token $box.SecurePassword
+            Save-PantheonToken -Token $box.SecurePassword -Kind ([string]$win.Tag)
             $box.Clear(); $win.DialogResult = $true
         } catch { $win.FindName('Message').Text = 'Windows could not save the token. Try again.' }
     })
@@ -200,6 +260,7 @@ function Show-PantheonDetail {
     [void]$ui.HeroLines.Children.Add((New-TextBlock $Seat.machine 17 $T.fgB 'SemiBold'))
     $stamp = if ($null -ne $Seat.lastRead) { 'Last read ' + (Format-PantheonAge $Seat.lastRead $Now) + ' · ' + (Format-PantheonTime $Seat.lastRead 'ddd HH:mm') } else { 'No reading yet' }
     [void]$ui.HeroLines.Children.Add((New-TextBlock $stamp 15 $T.dimB))
+    if ($script:PantheonScoresStatus -eq 'ok') { Add-PantheonScoreDetail $ui.HeroLines $Seat.score $T }
     if ($null -eq $Seat.weekly) { return }
     $weekly = New-PantheonWindow $Seat.weekly $Seat.reset 604800
     $session = New-PantheonWindow $Seat.fiveHour $Seat.sessionReset 18000
@@ -271,6 +332,7 @@ function Update-PantheonView {
     foreach ($seat in $fresh) { $freshIds[$seat.id] = $true }
     $highest = $fresh | Sort-Object weekly -Descending | Select-Object -First 1
     $needsToken = $Data.status -eq 'no_token'
+    $script:PantheonScoresStatus = [string]$Data.scoresStatus
     Set-PantheonPillState $State $rows $T $Data $Now
 
     if (-not $ui.PantheonHeader) {
@@ -349,6 +411,20 @@ function Update-PantheonView {
     if ($script:CollectorFailure -or $Data.message) {
         [void]$header.Children.Add((New-TextBlock $(if ($script:CollectorFailure) { $script:CollectorFailure } else { $Data.message }) 15 $T.amberChipB))
     }
+    if ($Data.scoresMessage -and $Data.scoresStatus -ne 'ok') {
+        $note = New-Object Windows.Controls.WrapPanel
+        $note.Margin = '0,6,0,0'
+        $text = New-TextBlock $Data.scoresMessage 15 $T.dimB
+        $text.VerticalAlignment = 'Center'; $text.Margin = '0,0,10,0'
+        [void]$note.Children.Add($text)
+        if ($Data.scoresStatus -in 'no_token','unauthorized') {
+            $action = New-PantheonAction (New-TextBlock 'Add score token' 15 $T.accentTextB 'SemiBold') $T
+            $action.Padding = '10,4'; $action.BorderThickness = '1'; $action.Background = $T.headerTintB
+            $action.add_Click({ Show-PantheonTokenDialog -Kind scores })
+            [void]$note.Children.Add($action)
+        }
+        [void]$header.Children.Add($note)
+    }
     if ($rows.Count -eq 0) { return }
     $ui.PantheonScroll.Visibility = 'Visible'
     $list = New-Object Windows.Controls.StackPanel
@@ -356,7 +432,7 @@ function Update-PantheonView {
     if (-not $narrow) {
         $columns = New-PantheonGrid
         $columns.Margin = '12,0,12,4'
-        $names = 'Account','Machine / seat','Weekly %','5-hour %','Pace','Weekly reset','Last read'
+        $names = 'Account','Machine / seat','Weekly %','Score','5-hour %','Pace','Weekly reset','Last read'
         for ($i=0; $i -lt $names.Count; $i++) { Add-PantheonCell $columns (New-TextBlock $names[$i] 14.7 $T.accentTextB 'SemiBold') $i }
         [void]$list.Children.Add($columns)
     }
@@ -419,6 +495,33 @@ function New-PantheonRenderData {
         @('Polaris', 'Workstation', 6, 0, 'On pace'),
         @('Hyperion · Gemini', 'Studio, Lab', 34, $null, $null),
         @('Hyperion · Claude and GPT', 'Studio, Lab', 30, $null, $null))
+    # Each seat's shares for output, pace, active, quality, efficiency and readiness; $null means no data.
+    $shareSets = @(@(0.95,0.9,1,0.9,1,1), @(0.8,0.6,0.9,0.7,0.8,1), @(0.7,0.5,0.8,0.6,0.7,1),
+        @(0.3,0.4,0.6,0.5,0.6,1), @(0.9,0.85,0.8,0.8,0.7,1), @(0.4,$null,0.5,$null,0.6,0), @(0.6,0.5,0.7,$null,0.5,1), @(0.7,0.8,0.75,0.6,0.8,1))
+    $partInfo = @(@('output','Output',30,'4 merged PRs today'), @('pace','Pace',25,'12 weekly points used, 9 planned so far'),
+        @('active','Active hours',15,'6 of 8 working hours active'), @('quality','Quality',15,'1 of 5 runs needed a retry'),
+        @('efficiency','Efficiency',10,'Most tokens went to finished work'), @('readiness','Readiness',5,'Seat ready for work'))
+    $scores = @{}
+    for ($s = 0; $s -lt $shareSets.Count; $s++) {
+        $observed = 0.0
+        for ($p = 0; $p -lt 6; $p++) { if ($null -ne $shareSets[$s][$p]) { $observed += $partInfo[$p][2] } }
+        $total = 0.0; $worst = $null; $worstLost = 0.0
+        $parts = @(for ($p = 0; $p -lt 6; $p++) {
+            $share = $shareSets[$s][$p]
+            $lost = $null
+            if ($null -ne $share) {
+                $lost = 100.0 * $partInfo[$p][2] / $observed * (1 - $share); $total += 100.0 * $partInfo[$p][2] / $observed * $share
+                if ($lost -gt $worstLost) { $worstLost = $lost; $worst = $p }
+            }
+            [pscustomobject]@{key=$partInfo[$p][0]; label=$partInfo[$p][1]; weight=$partInfo[$p][2]; lost=$lost
+                why=$(if ($null -eq $share) { 'No reading today' } else { $partInfo[$p][3] })}
+        })
+        $value = [int][Math]::Round($total)
+        $band = if ($value -ge 80) { 'green' } elseif ($value -ge 50) { 'amber' } else { 'red' }
+        $id = if ($s -eq 7) { 'pool-seat' } else { "seat-$s" }
+        $scores[$id] = [pscustomobject]@{id=$id; score=$value; band=$band; weakest=$parts[$worst].key
+            weakestWhy=$parts[$worst].why; computedAt=''; parts=$parts}
+    }
     $rows = @(for ($i = 0; $i -lt $fixture.Count; $i++) {
         $name,$machine,$weekly,$session,$pace = $fixture[$i]
         if ($Kind -eq 'pools' -and $i -ge 7) {
@@ -434,14 +537,15 @@ function New-PantheonRenderData {
                 @{t = [long](($reset-604800) + ($read - ($reset-604800)) * $progress); p = [Math]::Round($weekly * [Math]::Pow($progress, 1.35))}
             }
         })
-        [pscustomobject]@{id="row-$i"; seatId=$(if ($i -ge 7) { 'pool-seat' } else { "seat-$i" })
+        $seatId = if ($i -ge 7) { 'pool-seat' } else { "seat-$i" }
+        [pscustomobject]@{id="row-$i"; seatId=$seatId; score=$scores[$seatId]
             name=$name; machine=$machine; weekly=$weekly; fiveHour=$session; stale=($null -eq $weekly)
             reset=$reset; sessionReset=($nowUnix + 7200); lastRead=$read; history=$points; pace=$pace
             scoped=@(if ($i -eq 0) { New-PantheonWindow 36 $reset 604800 | ForEach-Object { $_.name='Opus'; $_ } })}
     })
     if ($Kind -eq 'details') { $script:PantheonSelected = 'row-0' }
     $rows = @($rows | Sort-Object weekly -Descending)
-    return @{schema_version=1; status='ok'; seats=$rows; message=''}
+    return @{schema_version=1; status='ok'; seats=$rows; message=''; scoresStatus='ok'; scoresMessage=''}
 }
 
 function Set-PantheonScrollTheme {
