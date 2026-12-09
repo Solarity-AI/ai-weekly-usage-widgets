@@ -6,7 +6,11 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 **Added (Windows):** Pantheon brings every registered AI seat into one taskbar widget, with per-seat alerts, quota history and a last-read time for unavailable readings.
 
-**Fixed (Windows):** Pantheon fits the overview and seat detail cards to their content above the taskbar and shows a muted 5h 0% chip for a measured zero.
+**Changed (Windows):** Pantheon's taskbar pill shows weekly usage for every account, using the higher weekly percentage for Antigravity's 2 pools.
+
+**Changed (Windows):** Pantheon's overview and seat detail fill the screen above the taskbar and show level-coloured percentages without usage bars.
+
+**Fixed (Windows):** Pantheon uses each account's newest readable quota across its collectors and shows the reading's age when a collector stops reporting.
 
 ## 1.12.0 (2026-12-07)
 

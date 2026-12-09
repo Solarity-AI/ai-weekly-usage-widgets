@@ -21,9 +21,9 @@ function Get-PantheonPercent($Value) {
 function ConvertFrom-PantheonRegistry($Registry, $Machines) {
     $tools = @{ anthropic = 'claude'; openai = 'codex'; google = 'antigravity' }
     if ($Registry.accounts -isnot [array]) { throw 'Invalid Company Dashboard seat registry.' }
-    $machineNames = @{}
+    $machineById = @{}
     foreach ($machine in $Machines.machines) {
-        if ($machine.id -and $machine.name) { $machineNames[[string]$machine.id] = [string]$machine.name }
+        if ($machine.id) { $machineById[[string]$machine.id] = $machine }
     }
     $seen = @{}
     foreach ($account in $Registry.accounts) {
@@ -33,10 +33,16 @@ function ConvertFrom-PantheonRegistry($Registry, $Machines) {
                 -not $account.label -or -not $tool) { throw 'Invalid Company Dashboard seat.' }
         $seen[$id] = $true
         $names = foreach ($key in $account.machines) {
-            if ($machineNames.ContainsKey([string]$key)) { $machineNames[[string]$key] } else { [string]$key }
+            $machine = $machineById[[string]$key]
+            if ($machine.name) { [string]$machine.name } else { [string]$key }
+        }
+        $machineCollectors = foreach ($key in $account.machines) {
+            $machine = $machineById[[string]$key]
+            if ($machine.olympusCollector) { $machine.olympusCollector }
+            foreach ($alias in $machine.formerCollectorNames) { if ($alias) { $alias } }
         }
         [pscustomobject]@{ id=$id; name=[string]$account.label; tool=$tool
-            collector=[string]$account.olympusCollectors.quotas; machine=($names -join ', ') }
+            collector=[string]$account.olympusCollectors.quotas; machineCollectors=@($machineCollectors); machine=($names -join ', ') }
     }
 }
 
@@ -123,12 +129,47 @@ function Get-PantheonReadings([Security.SecureString]$Token) {
     return $reply.result.structuredContent.quotas.readings
 }
 
+# The quota API identifies a tool and collector, not an account. An unregistered
+# collector is unambiguous for a single seat; shared tools require a registry match.
+function Get-PantheonSeatReadings($Seats, $Readings) {
+    $bySeat = @{}
+    foreach ($reading in $Readings) {
+        if (-not $reading.collector -or $reading.errorCode) { continue }
+        $matches = @($Seats | Where-Object tool -eq $reading.tool)
+        if ($matches.Count -gt 1) {
+            $primary = @($matches | Where-Object collector -eq $reading.collector)
+            if ($primary.Count) { $matches = $primary }
+            else { $matches = @($matches | Where-Object { $reading.collector -in $_.machineCollectors }) }
+        }
+        if ($matches.Count -eq 1) { $bySeat[$matches[0].id] += @($reading) }
+    }
+    return $bySeat
+}
+
+function Get-PantheonPoolReading($Readings, $Pool, $Now) {
+    # Olympus publishes window names. Each pool can come from a different push.
+    $best = $null
+    foreach ($reading in $Readings) {
+        $observed = ConvertTo-PantheonTimestamp $reading.observedAt
+        if ($null -eq $observed -or $observed -gt $Now + 60 -or ($best -and $observed -le $best.observed)) { continue }
+        $windows = if ($Pool -eq 'main') {
+            $reading.windows | Where-Object { $_.name -in 'Week','Session' }
+        } else { $reading.windows | Where-Object { $_.name -like "$Pool *" } }
+        $week = $windows | Where-Object kind -eq 'weekly' | Select-Object -First 1
+        $weekly = Get-PantheonPercent $week.usedPercent
+        $reset = ConvertTo-PantheonTimestamp $week.resetsAt
+        if ($null -eq $weekly -or $week.resetPassed -or ($null -ne $reset -and $reset -le $Now)) { continue }
+        $best = @{ observed=$observed; weekly=$weekly; reset=$reset; reading=$reading
+            session=($windows | Where-Object kind -eq 'session' | Select-Object -First 1) }
+    }
+    return $best
+}
+
 function Get-PantheonRows($Seats, $Readings, $Previous, [long]$Now, [bool]$Unavailable) {
     $prior = @{}
     foreach ($row in $Previous) { if ($row.id) { $prior[$row.id] = $row } }
+    $bySeat = Get-PantheonSeatReadings $Seats $Readings
     $rows = foreach ($seat in $Seats) {
-        $reading = $Readings | Where-Object { $seat.collector -and $_.collector -eq $seat.collector -and $_.tool -eq $seat.tool } |
-            Sort-Object observedAt -Descending | Select-Object -First 1
         $pools = if ($seat.tool -eq 'antigravity') { 'Gemini', 'Claude and GPT' } else { 'main' }
         foreach ($pool in $pools) {
             $id = $seat.id
@@ -138,36 +179,42 @@ function Get-PantheonRows($Seats, $Readings, $Previous, [long]$Now, [bool]$Unava
                 $id = "$($seat.id):$suffix"
                 $name = "$($seat.name) · $pool"
             }
-            # Olympus removes internal window ids from MCP results. Match the published names (never list order).
-            $windows = if ($pool -eq 'main') {
-                $reading.windows | Where-Object { $_.name -in 'Week','Session' }
-            } else { $reading.windows | Where-Object { $_.name -like "$pool *" } }
-            $week = $windows | Where-Object kind -eq 'weekly' | Select-Object -First 1
-            $session = $windows | Where-Object kind -eq 'session' | Select-Object -First 1
-            $weekly = Get-PantheonPercent $week.usedPercent
-            $five = Get-PantheonPercent $session.usedPercent
-            $reset = ConvertTo-PantheonTimestamp $week.resetsAt
-            $sessionReset = ConvertTo-PantheonTimestamp $session.resetsAt
-            if ($session.resetPassed -or ($sessionReset -and $sessionReset -le $Now)) { $five = $null }
-            $observed = ConvertTo-PantheonTimestamp $reading.observedAt
-            $stale = $Unavailable -or $week.resetPassed -or ($reset -and $reset -le $Now) -or -not $reading.observedAt -or $reading.errorCode -or $null -eq $observed -or
-                $Now - $observed -gt 1800 -or $observed -gt $Now + 60 -or $null -eq $weekly
-            if ($null -eq $observed) { $observed = $prior[$id].lastRead }
-            if ($null -eq $observed) { $observed = ConvertTo-PantheonTimestamp $reading.receivedAt }
             $old = $prior[$id]
-            $historyReset = if ($null -ne $reset) { $reset } else { $old.reset }
-            $history = @(if ($old -and ($null -eq $historyReset -or $historyReset -gt $Now) -and
+            $best = Get-PantheonPoolReading $bySeat[$seat.id] $pool $Now
+            $cached = Get-PantheonPercent $old.weekly
+            $cachedTime = $old.lastRead
+            # A 1.0 cache may have cleared the displayed share but kept a real history point.
+            if ($null -eq $cached -and $old.history.Count -gt 0) {
+                $point = $old.history[-1]
+                $cached = Get-PantheonPercent $point.p
+                $cachedTime = $point.t
+            }
+            if ($null -eq $cachedTime -or $cachedTime -gt $Now + 60 -or ($null -ne $old.reset -and $old.reset -le $Now)) { $cached = $null }
+            $useLive = $best -and ($null -eq $cached -or $best.observed -ge $cachedTime)
+            $observed = if ($useLive) { $best.observed } else { $cachedTime }
+            $weekly = if ($useLive) { $best.weekly } else { $cached }
+            $reset = if ($useLive) { $best.reset } else { $old.reset }
+            if ($null -eq $reset -and $old.reset -gt $Now) { $reset = $old.reset }
+            $stale = $Unavailable -or -not $useLive -or $Now - $observed -gt 1800
+            $five = $null
+            $sessionReset = $null
+            if (-not $stale) {
+                $sessionReset = ConvertTo-PantheonTimestamp $best.session.resetsAt
+                if (-not $best.session.resetPassed -and ($null -eq $sessionReset -or $sessionReset -gt $Now)) {
+                    $five = Get-PantheonPercent $best.session.usedPercent
+                }
+            }
+            $history = @(if ($old -and ($null -eq $reset -or $reset -gt $Now) -and
                     ($null -eq $reset -or ($null -ne $old.reset -and [Math]::Abs($old.reset - $reset) -le 3600))) {
                 foreach ($point in $old.history) {
-                    if ($point.t -ge $Now - 604800 -and ($stale -or $point.t -lt $observed) -and
+                    if ($point.t -ge $Now - 604800 -and (-not $useLive -or $point.t -lt $observed) -and
                             ($null -eq $reset -or $point.t -ge $reset - 604800)) { $point }
                 }
             })
-            if ($stale) { $weekly = $null; $five = $null }
-            else { $history += [pscustomobject]@{t=$observed; p=$weekly} }
+            if ($useLive -and $observed -ge $Now - 604800) { $history += [pscustomobject]@{t=$observed; p=$weekly} }
             # The shared detail card accepts the same scoped-limit shape as the single-seat collectors.
             $scoped = @(if (-not $stale -and $pool -eq 'main') {
-                foreach ($limit in $reading.windows) {
+                foreach ($limit in $best.reading.windows) {
                     if (-not $limit.name -or $limit.name -in 'Week','Session' -or $limit.resetPassed) { continue }
                     $used = Get-PantheonPercent $limit.usedPercent
                     $limitReset = ConvertTo-PantheonTimestamp $limit.resetsAt
@@ -176,7 +223,6 @@ function Get-PantheonRows($Seats, $Readings, $Previous, [long]$Now, [bool]$Unava
                         used=$used; left=(100.0 - $used); resets_at=$limit.resetsAt; window_seconds=$limit.windowSeconds}
                 }
             })
-            if ($null -eq $reset -and $old) { $reset = $old.reset }
             [pscustomobject]@{id=$id; seatId=$seat.id; name=$name; machine=$seat.machine; weekly=$weekly;
                 fiveHour=$five; reset=$reset; sessionReset=$sessionReset; lastRead=$observed;
                 stale=[bool]$stale; history=$history; scoped=$scoped}

@@ -32,11 +32,11 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 ## Pantheon: every AI seat's usage in one widget
 
-Install **Pantheon** from the combined Windows download. Its taskbar ring shows the highest current weekly usage. The hot count tells you how many seats are over 75%.
+Install **Pantheon** from the combined Windows download. The taskbar pill shows a short label and a colour-coded weekly percentage for each account. Antigravity shows the higher of its 2 weekly pools. An asterisk marks a saved or older reading. Hover over the pill to see its age, or click to see when each account was read. A dash means no percentage is available for the current week.
 
-Click the pill to see seats ordered by weekly usage, including their machine or account, pace, reset time and last reading. The 5-hour chip shows any current session reading, including 0%. Antigravity's Gemini and Claude and GPT pools have separate rows. An unreadable reading or one older than 30 minutes shows *Unknown*. Click a seat for its limit bars and weekly burn-up chart. Alerts at 75% and 90% are tracked per seat.
+Click the pill to open the overview across the screen above the taskbar. Each row shows the account, machine or seat, weekly and 5-hour usage, pace, weekly reset and age of the reading. Antigravity has separate rows for its Gemini and Claude and GPT pools. Pantheon uses the newest readable observation it can match to each account, so a closed app on another machine cannot replace a measured percentage. Click a row for its limits and weekly usage history. Alerts at 75% and 90% are tracked per seat.
 
-<img src="docs/images/pantheon-overview-1536.png" width="720" alt="Pantheon showing weekly usage across 8 example seats, with 2 seats over 75% and 2 pools awaiting readings.">
+<img src="docs/images/pantheon-overview-1536.png" width="720" alt="Pantheon’s full-screen usage table showing 8 example accounts and both Antigravity pools.">
 
 ## What you get
 

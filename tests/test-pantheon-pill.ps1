@@ -1,0 +1,41 @@
+﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
+# SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
+# Loaded by the offscreen Pantheon view tests with the real pill XAML, brushes and shared helpers.
+& {
+    $time = [DateTimeOffset]::FromUnixTimeSeconds(1900000000)
+    $epoch = $time.ToUnixTimeSeconds()
+    $rows = @(
+        @{seatId='atlas'; name='Atlas'; weekly=0; fiveHour=99; lastRead=$epoch},
+        @{seatId='atmos'; name='Atmos'; weekly=84; lastRead=$epoch},
+        @{seatId='dual'; name='Hyperion · Gemini'; weekly=19; lastRead=$epoch},
+        @{seatId='dual'; name='Hyperion · Claude and GPT'; weekly=93; lastRead=$epoch},
+        @{seatId='empty'; name='Elm'; weekly=$null; fiveHour=100},
+        @{seatId='expired'; name='Old'; weekly=80; reset=$epoch; lastRead=$epoch},
+        @{seatId='older'; name='Orion'; weekly=58; stale=$true; lastRead=$epoch-7200})
+    foreach ($compact in $false,$true) {
+        $script:Settings = @{compact=$compact}
+        $pv = New-PillVisual
+        $script:Pills = @($pv)
+        Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
+        $metrics = $script:PillState.metrics
+        $labels = $metrics.label -join ' '
+        Check "stable, distinct labels identify every account, compact=$compact" ($labels -eq 'AT ATM HY ELM OLD OR') $labels
+        $text = $metrics.value -join ' '
+        Check "weekly-only pill uses the higher pool, keeps zero, marks old data, compact=$compact" ($text -eq '0% 84% 93% — — 58%*') $text
+        $colors = $metrics.level -join ' '
+        Check "pill uses family levels, compact=$compact" ($colors -eq 'green orange red gray gray amber') $colors
+        $desc = [Windows.Automation.AutomationProperties]::GetName($pv.UI.Pill)
+        Check "accessible pill gives full names and reading age, compact=$compact" ($desc -like '*Hyperion 93% weekly*Orion 58% weekly, last read 2h 0m ago*' -and $desc -notlike '*99%*') $desc
+        $cells = $pv.UI.PillContent.Children
+        $actualText = @($cells | ForEach-Object { $_.Child.Child.Children[1].Text }) -join ' '
+        Check "visible pill cells render all weekly values with the level brush, compact=$compact" (
+            $actualText -eq $text -and $cells[2].Child.Child.Children[1].Foreground -eq $theme.redChipB) $actualText
+        $pv.UI.Pill.Measure([Windows.Size]::new([double]::PositiveInfinity,35))
+        Check "pill expands to its measured cells, compact=$compact" ($pv.UI.Pill.DesiredSize.Width -ge $cells.Count * 36) $pv.UI.Pill.DesiredSize.Width
+        Set-PantheonPillState @{} @() $theme @{status='no_token'} $time.UtcDateTime
+        Check "token setup replaces the previous account cells, compact=$compact" (
+            $cells.Count -eq 1 -and $cells[0].Text -eq 'Pantheon · Add token') $cells[0].Text
+        $pv.Win.Close()
+    }
+    $script:Pills = @()
+}
