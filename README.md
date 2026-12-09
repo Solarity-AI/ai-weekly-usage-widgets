@@ -34,7 +34,7 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 Install **Pantheon** from the combined Windows download. Its taskbar ring shows the highest current weekly usage. The hot count tells you how many seats are over 75%.
 
-Click the pill to see seats ordered by weekly usage, including their machine or account, pace, reset time and last reading. A 5-hour chip appears when the session has usage. Antigravity's Gemini and Claude and GPT pools have separate rows. An unreadable reading or one older than 30 minutes shows *Unknown*. Click a seat for its limit bars and weekly burn-up chart. Alerts at 75% and 90% are tracked per seat.
+Click the pill to see seats ordered by weekly usage, including their machine or account, pace, reset time and last reading. The 5-hour chip shows any current session reading, including 0%. Antigravity's Gemini and Claude and GPT pools have separate rows. An unreadable reading or one older than 30 minutes shows *Unknown*. Click a seat for its limit bars and weekly burn-up chart. Alerts at 75% and 90% are tracked per seat.
 
 <img src="docs/images/pantheon-overview-1536.png" width="720" alt="Pantheon showing weekly usage across 8 example seats, with 2 seats over 75% and 2 pools awaiting readings.">
 

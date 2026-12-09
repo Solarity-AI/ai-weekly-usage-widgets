@@ -332,6 +332,9 @@ function Get-CardLayout {
     $zoom = 1.1
     $wpx = [Math]::Max(0.0, $WorkW); $hpx = [Math]::Max(0.0, $WorkH)
     $w = $wpx / $Scale / $zoom; $h = $hpx / $Scale / $zoom
+    if ($script:ProductKey -eq 'pantheon' -and $w -gt 1000) {
+        $w = [Math]::Min(1550, [Math]::Max(1000, $w * 0.84))
+    }
     $cols = $(if ($w -ge 760) { 2 } else { 1 })
     $inner = $w - 46.0
     $colW = $(if ($cols -eq 2) { [Math]::Floor(($inner - 28.0) / 2.0) } else { $inner })
@@ -3161,7 +3164,9 @@ function Set-CardLayout {
     $script:CardLayout = $Layout
     $ui = $script:UI
     if ($null -ne $Window) { $Window.Width = $Layout.width * $Layout.zoom + 28; $Window.MaxHeight = $Layout.height * $Layout.zoom + 28 }
-    $ui.Card.Height = $Layout.height; $ui.Card.MaxHeight = $Layout.height
+    $ui.Card.MaxHeight = $Layout.height
+    if ($script:ProductKey -eq 'pantheon') { $ui.Card.Height = [double]::NaN }
+    else { $ui.Card.Height = $Layout.height }
     # The card's zoom: everything inside its 14 DIP shadow margin is drawn zoom times larger.
     if ($null -eq $ui.Card.LayoutTransform -or $ui.Card.LayoutTransform.ScaleX -ne $Layout.zoom) {
         $zt = New-Object Windows.Media.ScaleTransform($Layout.zoom, $Layout.zoom); $zt.Freeze(); $ui.Card.LayoutTransform = $zt
@@ -4070,7 +4075,7 @@ function Invoke-Render {
         $cardRoot = $card.Content
         $card.Content = $null
         $cardHost = New-Object Windows.Controls.Grid
-        $cardHost.Width = $lay.width * $lay.zoom + 28                      # the card plus its shadow margin, as on screen
+        $cardHost.Width = $script:RenderWorkArea[0] + 28                   # full scene, including the card's shadow margin
         $cardHost.Height = $lay.height * $lay.zoom + 28                    # fixed: the work area's height
         [void]$cardHost.Children.Add($cardRoot)
         $sizes = New-Object System.Collections.ArrayList
@@ -4081,7 +4086,13 @@ function Invoke-Render {
         [void]$jobs.Add(@{ name = 'compact'; data = 'sample'; pills = @(100, 150); card = $false; compact = $true })
         [void]$jobs.Add(@{ name = 'snoozed'; data = 'sample'; pills = @(); card = $true; snoozed = $true })
         [void]$jobs.Add(@{ name = 'settings-error'; data = 'sample'; pills = @(); card = $true; settingsError = $true })
-        if ($script:ProductKey -eq 'pantheon') { $jobs = @($jobs | Where-Object { $_.name -in 'sample','details','signin' }) }
+        if ($script:ProductKey -eq 'pantheon') {
+            $cardRoot.HorizontalAlignment = 'Right'
+            $cardRoot.VerticalAlignment = 'Bottom'
+            $jobs = @($jobs | Where-Object { $_.name -in 'sample','details','signin' })
+            $jobs += @{ name = 'stale'; data = 'stale'; pills = @(100, 150, 200); card = $false }
+            $jobs += @{ name = 'pools'; data = 'pools'; pills = @(100); card = $true }
+        }
         foreach ($theme in 'dark', 'light') {
             $script:ForceTheme = $theme
             $script:ThemeCache = @{ name = $null }
@@ -4128,7 +4139,7 @@ function Invoke-Render {
                     $gapText = Get-RenderPaceGaps
                     $trimText = @(Get-RenderTrimmedTexts $cardHost | ForEach-Object { (' TRIMMED "{0}"' -f $_) }) -join ''
                     $need = Get-CardNeededHeight $lay
-                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of {6} DIP, {7}{8}{9}' -f $theme, $j.name, [Math]::Round($lay.width * $lay.zoom), [Math]::Round($script:UI.Card.ActualHeight * $lay.zoom), $lay.columns, [Math]::Round($need), $lay.height, $gapText, $(if ($need -gt $lay.height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
+                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of {6} DIP, {7}{8}{9}' -f $theme, $j.name, [Math]::Round($script:UI.Card.ActualWidth * $lay.zoom), [Math]::Round($script:UI.Card.ActualHeight * $lay.zoom), $lay.columns, [Math]::Round($need), $lay.height, $gapText, $(if ($need -gt $lay.height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
                     $wall.Child = $null
                 }
             }
@@ -4280,7 +4291,18 @@ function Start-Widget {
     $card = New-FromXaml $script:CardXaml
     $card.Title = $script:WindowTitle + ' details'
     $script:CardWindow = $card
-    if ($script:ProductKey -eq 'pantheon') { $card.IsHitTestVisible = $true }
+    if ($script:ProductKey -eq 'pantheon') {
+        $card.IsHitTestVisible = $true
+        $card.SizeToContent = 'WidthAndHeight'
+        # Drilling into a seat, going back or refreshing can change the open window's height.
+        $card.add_SizeChanged({
+            if ($script:CardVisible -and $script:CardHwnd) {
+                [void]$script:CardWindow.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded, [Action]{
+                    if ($script:CardVisible) { Set-CardPosition }
+                })
+            }
+        })
+    }
     $script:UI = @{}
     foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
     $script:UI.CardTitle.Text = $script:WindowTitle

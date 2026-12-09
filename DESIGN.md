@@ -36,6 +36,8 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
   goes; the verdict (share used, pace) always stays.
 - Each section leads with its verdict (share used, *On pace*, the limit's share used), details after.
 
+Pantheon's Windows overview and seat detail cards fit their content above the taskbar. The work area caps their height, and the rows scroll when needed. The table and chart share a maximum card width of 1550 zoomed DIP. Token setup uses a narrower card sized to its instructions.
+
 ## Tokens
 
 Colours are roles in `$script:Themes` in `claude-usage-widget\claude-usage-widget.ps1`; the Codex and Antigravity

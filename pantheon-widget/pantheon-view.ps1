@@ -94,8 +94,8 @@ function Add-PantheonRow {
         $unknown = if ($null -eq $Seat.lastRead) { 'Unknown · no reading yet' } else { "Unknown · last read $read" }
         [void]$usage.Children.Add((New-TextBlock $unknown 14.7 $T.amberChipB 'SemiBold'))
     }
-    $session = if ($Fresh -and $Seat.fiveHour -gt 0) {
-        New-PantheonChip ($(if ($Narrow) { '5 h · ' }) + (Format-UsedShare $Seat.fiveHour)) $T.chipFgB $T.chipBgB
+    $session = if ($Fresh -and $null -ne $Seat.fiveHour) {
+        New-PantheonChip ('5h ' + (Format-UsedShare $Seat.fiveHour)) $T.chipFgB $T.chipBgB
     }
     $summary = if ($Fresh) {
         $window = New-PantheonWindow $Seat.weekly $Seat.reset 604800
@@ -177,9 +177,11 @@ function Show-PantheonDetail {
     $ui = $script:UI
     $ui.PantheonDetailScroll.Visibility = 'Visible'
     $narrow = $script:CardLayout.width -lt 550
-    $ui.PantheonDetailScroll.VerticalScrollBarVisibility = if ($narrow) { 'Auto' } else { 'Disabled' }
-    $ui.PantheonDetailScroll.MaxHeight = if ($narrow) { [Math]::Max(60, $script:CardLayout.height - 160) } else { [double]::PositiveInfinity }
+    $ui.PantheonDetailScroll.VerticalScrollBarVisibility = 'Auto'
+    $ui.PantheonDetailScroll.MaxHeight = [Math]::Max(60, $script:CardLayout.height - 160)
+    $ui.PaceGrid.Visibility = if ($narrow) { 'Collapsed' } else { 'Visible' }
     $ui.ChartLegend.Margin = if ($narrow) { '0,23,0,0' } else { '0' }
+    $ui.ChartPanel.Margin = if ($narrow) { '0' } else { '0,16,0,0' }
     $ui.ChartLegend.HorizontalAlignment = if ($narrow) { 'Left' } else { 'Right' }
     $script:ChartW = $script:CardLayout.chart_width - $(if ($narrow) { 12 } else { 0 })
     $ui.Chart.Width = $script:ChartW - 2; $ui.ChartDays.Width = $script:ChartW
@@ -211,7 +213,9 @@ function Show-PantheonDetail {
     $pace = Get-PaceInfo $weekly $samples $Now
     $summary = Get-PaceSummary $pace $Now
     if ($summary -and $narrow) {
-        [void]$ui.HeroLines.Children.Add((New-TextBlock $summary.status 15 $T[$summary.level + 'ChipB'] 'SemiBold'))
+        $verdict = $summary.status
+        if ($pace.runs_out) { $verdict += ' · Runs out ' + (Format-DayTime $pace.run_out_at) }
+        [void]$ui.HeroLines.Children.Add((New-TextBlock $verdict 15 $T[$summary.level + 'ChipB'] 'SemiBold'))
     } elseif ($summary) {
         $palette = $T.pace[$summary.level]
         Set-BoxColors $ui.PaceBox $palette $ui.PaceLabel $ui.PaceText $ui.PaceStatus
@@ -230,11 +234,22 @@ function Show-PantheonDetail {
         }
     }
     $script:ChartInput = @{ window = $weekly; samples = $samples; pace = $pace; now = $Now; theme = $T; brush = $T[$level + 'RingB']; level = $level }
-    $wide = $script:CardLayout.width -ge 1800
-    $script:ChartH = if ($narrow) { 108 } elseif ($wide) { 420 } else { $script:CardLayout.chart_height }
+    $script:ChartH = if ($narrow) { 150 } else { $script:CardLayout.chart_height }
     $ui.Chart.Height = $script:ChartH
     Update-Chart (Get-ChartGeometry $weekly $samples $pace $Now ($script:ChartW - 2) $script:ChartH) $T $T[$level + 'RingB'] $level
-    if (-not $narrow -and -not $wide) { Set-CardFit }
+    if ($narrow) {
+        # Below the chart the single-column UniformGrid uses equal-height limit rows. End the
+        # initial viewport between rows so the fixed footer never bisects a reset time.
+        $ui.Columns.Measure([Windows.Size]::new(($script:CardLayout.width - 46 - 9), [double]::PositiveInfinity))
+        $rowHeight = $ui.Rows.DesiredSize.Height / $ui.Rows.Children.Count
+        $rowsTop = $ui.Columns.DesiredSize.Height - $ui.Rows.DesiredSize.Height
+        $available = $ui.PantheonDetailScroll.MaxHeight
+        if ($rowHeight -gt 0 -and $rowsTop -lt $available -and $ui.Columns.DesiredSize.Height -gt $available) {
+            $visibleRows = [Math]::Floor(($available - $rowsTop) / $rowHeight)
+            $end = if ($visibleRows -gt 0) { $rowsTop + $visibleRows * $rowHeight } else { $rowsTop - $ui.LimitsHeader.DesiredSize.Height }
+            $ui.PantheonDetailScroll.MaxHeight = [Math]::Ceiling($end)
+        }
+    }
 }
 
 function Update-PantheonView {
@@ -254,6 +269,8 @@ function Update-PantheonView {
         $level = Get-LevelKey (100 - $highest.weekly)
         $State.ring = $T[$level + 'RingB']; $State.fraction = $highest.weekly / 100.0
         if ($hotIds.Count) { $State.subBrush = $T.warnB }
+    } elseif ($State.sub -eq 'unknown') {
+        $State.hero = 'Unknown'; $State.sub = 'No current reading'; $State.subBrush = $T.warnB
     } else { $State.stale = $true }
     $State.a11y = if ($highest) { "Pantheon: $($highest.name) has the highest weekly usage at $($State.hero). $($hotIds.Count) seats over 75%." } else { "Pantheon: $($State.sub)" }
     $script:PillState = $State
@@ -284,7 +301,7 @@ function Update-PantheonView {
     $ui.CardTitle.Text = 'Pantheon'
     $ui.FooterText.Text = if ($script:Refreshing) { 'Refreshing Olympus readings…' } else { 'Readings from Olympus' }
     $selected = $rows | Where-Object { $_.id -eq $script:PantheonSelected } | Select-Object -First 1
-    $ui.Card.Child.MaxWidth = if ($selected) { [double]::PositiveInfinity } else { 1850 }
+    $ui.Card.Width = if ($needsToken) { [Math]::Min(530, $script:CardLayout.width) } else { $script:CardLayout.width }
     if ($selected) {
         $back = New-PantheonAction (New-TextBlock '‹  All seats' 15 $T.accentTextB 'SemiBold') $T
         $back.Padding = '8,5'; $back.HorizontalAlignment = 'Left'
@@ -359,6 +376,11 @@ function New-PantheonRenderData {
         @('Hyperion · Claude and GPT', 'Studio, Lab', $null, $null, $null))
     $rows = @(for ($i = 0; $i -lt $fixture.Count; $i++) {
         $name,$machine,$weekly,$session,$pace = $fixture[$i]
+        if ($Kind -eq 'pools' -and $i -ge 7) {
+            $weekly,$session = if ($i -eq 7) { 93, 48 } else { 91, 0 }
+        } elseif ($Kind -eq 'stale') {
+            $weekly = $null; $session = $null
+        }
         $reset = $nowUnix + 136800 + $i * 7600
         $read = if ($null -eq $weekly) { $nowUnix - 4500 } else { $nowUnix - 65 * ($i + 1) }
         $points = @(if ($null -ne $weekly) {
@@ -373,6 +395,7 @@ function New-PantheonRenderData {
             scoped=@(if ($i -eq 0) { New-PantheonWindow 36 $reset 604800 | ForEach-Object { $_.name='Opus'; $_ } })}
     })
     if ($Kind -eq 'details') { $script:PantheonSelected = 'row-0' }
+    if ($Kind -eq 'pools') { $rows = @($rows | Sort-Object weekly -Descending) }
     return @{schema_version=1; status='ok'; seats=$rows; message=''}
 }
 
@@ -402,8 +425,6 @@ function Set-PantheonScrollTheme {
 
 function Add-PantheonSetup {
     param($Header, $T, $Layout)
-    $frame = New-Object Windows.Controls.Grid
-    $frame.Height = [Math]::Max(200, $Layout.height - 143)
     $panel = New-Object Windows.Controls.StackPanel
     $title = New-TextBlock 'Connect to Olympus' 26 $T.fgB 'SemiBold'
     [void]$panel.Children.Add($title)
@@ -423,5 +444,5 @@ function Add-PantheonSetup {
     $box.Padding = if ($Layout.width -lt 550) { '16' } else { '24' }
     $box.CornerRadius = 12; $box.Background = $T.boxBgB; $box.BorderBrush = $T.lineB; $box.BorderThickness = '1'
     $box.VerticalAlignment = 'Center'; $box.HorizontalAlignment = 'Center'; $box.Child = $panel
-    [void]$frame.Children.Add($box); [void]$Header.Children.Add($frame)
+    [void]$Header.Children.Add($box)
 }

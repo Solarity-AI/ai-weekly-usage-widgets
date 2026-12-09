@@ -125,6 +125,7 @@ try {
     $env:PANTHEON_REGISTRY_DIR = $originalRegistry
 }
 . (Join-Path $PSScriptRoot 'test-pantheon-alerts.ps1')
+. (Join-Path $PSScriptRoot 'test-pantheon-view.ps1')
 $failed = @($checks | Where-Object { -not $_.OK })
 foreach ($check in $failed) { Write-Host "FAIL $($check.Name): $($check.Detail)" }
 Write-Host ("PASS={0} FAIL={1}" -f ($checks.Count-$failed.Count), $failed.Count)
