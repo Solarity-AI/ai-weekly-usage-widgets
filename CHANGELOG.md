@@ -4,6 +4,12 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Changed (Windows):** Pantheon sorts accounts on the pill by weekly usage, highest first, with ties by name and unknown readings last.
+
+**Added (Windows):** Pantheon can save its live taskbar pill and full overview as PNGs with `-Snapshot <folder>`.
+
+**Fixed (Windows):** Daily release registration skips installer logs, retries temporary I/O failures and reports the failing line if registration fails.
+
 **Added (Windows):** Pantheon brings every registered AI seat into one taskbar widget, with per-seat alerts, quota history and a last-read time for unavailable readings.
 
 **Changed (Windows):** Pantheon's taskbar pill shows weekly usage for every account, using the higher weekly percentage for Antigravity's 2 pools.

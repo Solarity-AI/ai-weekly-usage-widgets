@@ -32,9 +32,15 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 ## Pantheon: every AI seat's usage in one widget
 
-Install **Pantheon** from the combined Windows download. The taskbar pill shows a short label and a colour-coded weekly percentage for each account. Antigravity shows the higher of its 2 weekly pools. An asterisk marks a saved or older reading. Hover over the pill to see its age, or click to see when each account was read. A dash means no percentage is available for the current week.
+Install **Pantheon** from the combined Windows download. The taskbar pill shows a short label and a colour-coded weekly percentage for each account, highest weekly use first. Ties go by account name, and unknown readings come last. Antigravity shows the higher of its 2 weekly pools. An asterisk marks a saved or older reading. Hover over the pill to see its age, or click to see when each account was read. A dash means no percentage is available for the current week.
 
 Click the pill to open the overview across the screen above the taskbar. Each row shows the account, machine or seat, weekly and 5-hour usage, pace, weekly reset and age of the reading. Antigravity has separate rows for its Gemini and Claude and GPT pools. Pantheon uses the newest readable observation it can match to each account, so a closed app on another machine cannot replace a measured percentage. Click a row for its limits and weekly usage history. Alerts at 75% and 90% are tracked per seat.
+
+To save the current pill and overview without opening the widget, run this in Windows PowerShell. It collects readings once, follows the Windows theme and writes `pill.png` and `overview.png` to the folder you choose. The overview uses the work area of the primary monitor.
+
+```powershell
+& "$env:LOCALAPPDATA\PantheonWidget\pantheon-widget.ps1" -Snapshot ".\Pantheon snapshots"
+```
 
 <img src="docs/images/pantheon-overview-1536.png" width="720" alt="Pantheon’s full-screen usage table showing 8 example accounts and both Antigravity pools.">
 

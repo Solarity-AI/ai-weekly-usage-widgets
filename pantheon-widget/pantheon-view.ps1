@@ -371,6 +371,37 @@ function Update-PantheonView {
     $ui.FooterText.Text = 'Olympus · Select a seat for limits and usage history'
 }
 
+# Draw the same controls as the visible widget. Width and height are the primary work area in DIP.
+function Export-PantheonSnapshot {
+    param([string]$Folder, [double]$Width, [double]$Height)
+    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
+    [void][IO.Directory]::CreateDirectory($path)
+    $card = New-FromXaml $script:CardXaml
+    Initialize-CardControls $card
+    Set-CardLayout (Get-CardLayout $Width $Height $Width $Height)
+    $pill = New-PillVisual
+    $script:Pills = @($pill)
+    $script:PantheonSelected = $null
+    Update-View
+
+    $scale = [Windows.Media.VisualTreeHelper]::GetDpi($card).DpiScaleX
+    $pillRoot = $pill.Win.Content
+    $pill.Win.Content = $null
+    Save-RenderPng $pillRoot (Join-Path $path 'pill.png') $scale
+
+    $body = $card.Content
+    $card.Content = $null
+    $body.Margin = '0'
+    $body.Effect = $null
+    $frame = New-Object Windows.Controls.Border
+    $frame.Width = $Width; $frame.Height = $Height
+    $body.HorizontalAlignment = 'Center'; $body.VerticalAlignment = 'Center'
+    $frame.Child = $body
+    [Windows.Documents.TextElement]::SetFontFamily($frame, $card.FontFamily)
+    [Windows.Media.TextOptions]::SetTextFormattingMode($frame, [Windows.Media.TextFormattingMode]::Display)
+    Save-RenderPng $frame (Join-Path $path 'overview.png') $scale
+}
+
 function New-PantheonRenderData {
     # Synthetic seats and readings for the offline family renderer.
     param([string]$Kind, [DateTime]$Now)
@@ -465,8 +496,8 @@ function Get-PantheonPillMetrics {
     param($Rows, $Now)
     $nowUnix = ConvertTo-Unix $Now
     $labels = @{}
-    # Sorting by account keeps the same cell in place when usage changes. A pool never gets a second cell.
-    foreach ($group in @($Rows | Group-Object { $_.seatId } | Sort-Object Name)) {
+    # Assign abbreviations in seat ID order so they stay with the same account as readings change.
+    $metrics = foreach ($group in @($Rows | Group-Object { $_.seatId } | Sort-Object Name)) {
         $account = ($group.Group[0].name -replace ' · (Gemini|Claude and GPT)$', '').Trim()
         $letters = ($account -replace '[^\p{L}\p{N}]','').ToUpperInvariant()
         if (-not $letters) { $letters = $group.Name.ToUpperInvariant() }
@@ -491,8 +522,9 @@ function Get-PantheonPillMetrics {
             $description += ", last read $age"
             $value += '*'
         }
-        [pscustomobject]@{label=$label; value=$value; weekly=$used; level=$level; description=$description}
+        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; value=$value; weekly=$used; level=$level; description=$description}
     }
+    $metrics | Sort-Object @{Expression={$_.weekly};Descending=$true}, name, seatId
 }
 
 function Set-PantheonPillState {

@@ -36,7 +36,7 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
   goes; the verdict (share used, pace) always stays.
 - Each section leads with its verdict (share used, *On pace*, the limit's share used), details after.
 
-Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview aligns account, machine or seat, weekly usage, 5-hour usage, pace, weekly reset and last read. At narrow widths, these fields stack within each scrollable row. Weekly and 5-hour percentages use the family’s level text colours. The taskbar pill shows each account’s label and weekly percentage side by side, with the higher of the 2 Antigravity pools representing that account. Token setup uses a narrower card sized to its instructions.
+Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview aligns account, machine or seat, weekly usage, 5-hour usage, pace, weekly reset and last read. At narrow widths, these fields stack within each scrollable row. Weekly and 5-hour percentages use the family’s level text colours. The taskbar pill shows each account’s label and weekly percentage side by side in descending weekly usage order, with ties by account name and unknowns last. It uses the higher of the 2 Antigravity pools to represent that account. Token setup uses a narrower card sized to its instructions.
 
 ## Tokens
 

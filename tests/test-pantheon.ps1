@@ -155,6 +155,46 @@ try {
         Check 'restarted collector preserves the last readable percentage and original age' (
             $storedPool.stale -and $storedPool.weekly -eq 30 -and $storedPool.lastRead -eq $now-30) $storedPool.lastRead
     } finally { $process.Dispose() }
+    # Same live collector and CLI used by the installed widget, with the HTTP transport stubbed above.
+    $snapDir = Join-Path $Root 'snapshot [fixture]'
+    $widget = Join-Path $Dir 'pantheon-widget.ps1'
+    & $widget -Snapshot $snapDir
+    $snapshotExit = $LASTEXITCODE
+    $files = @(Get-ChildItem -LiteralPath $snapDir -File | Sort-Object Name)
+    Check 'snapshot command exits successfully with exactly the two PNGs' (
+        $snapshotExit -eq 0 -and ($files.Name -join ',') -eq 'overview.png,pill.png') $snapshotExit
+    Add-Type -AssemblyName PresentationFramework, System.Drawing
+    $dimensions = @{}
+    foreach ($file in $files) {
+        $bitmap = [Drawing.Bitmap]::FromFile($file.FullName)
+        try {
+            Check "snapshot $($file.Name) decodes as a nonblank PNG" (
+                $bitmap.RawFormat.Guid -eq [Drawing.Imaging.ImageFormat]::Png.Guid -and
+                $bitmap.GetPixel([int]($bitmap.Width/2), [int]($bitmap.Height/2)).A -gt 0) $bitmap.Size
+            $dimensions[$file.Name] = $bitmap.Size
+        } finally { $bitmap.Dispose() }
+    }
+    $dpi = [Windows.Media.VisualTreeHelper]::GetDpi([Windows.Controls.Border]::new()).DpiScaleX
+    $area = [Windows.SystemParameters]::WorkArea
+    $overview = $dimensions['overview.png']
+    $fullPill = $dimensions['pill.png']
+    Check 'snapshot overview fills the primary work area and pill stays taskbar sized' (
+        [Math]::Abs($overview.Width - $area.Width * $dpi) -le 1 -and
+        [Math]::Abs($overview.Height - $area.Height * $dpi) -le 1 -and
+        [Math]::Abs($fullPill.Height - 35 * $dpi) -le 1) "$overview, $fullPill"
+    # Changing the registry changes the rendered pill even when writing to the same folder.
+    $oneAccount = @{accounts=@($registry.accounts[0])}
+    Write-PantheonCache (Join-Path $Root 'accounts.json') $oneAccount
+    try {
+        & $widget -Snapshot $snapDir
+        $pill = [Drawing.Bitmap]::FromFile((Join-Path $snapDir 'pill.png'))
+        try { Check 'repeat snapshot reflects a smaller live roster' (
+            $LASTEXITCODE -eq 0 -and $pill.Width -lt $fullPill.Width) $pill.Width }
+        finally { $pill.Dispose() }
+    } finally {
+        Write-PantheonCache (Join-Path $Root 'accounts.json') $registry
+        $null = Get-PantheonRegistry (Join-Path $env:LOCALAPPDATA 'PantheonWidget') $true
+    }
     $env:PANTHEON_REGISTRY_DIR = Join-Path $Root 'unavailable-checkout'
     $cached = Get-PantheonSnapshot $true
     Check 'saved roster survives a temporarily unavailable registry' ($cached.status -eq 'ok' -and $cached.seats.Count -eq 5) $cached.seats.Count

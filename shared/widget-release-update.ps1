@@ -94,8 +94,10 @@ function Find-SourceVersion([string]$Dir) {
             if ($l -match '^##\s+\[?v?(\d+\.\d+\.\d+)\]?') { return $Matches[1] }
         }
     }
-    $files = @(Get-ChildItem -LiteralPath $Dir -Recurse -Depth 3 -File -Include *.ps1, *.cs -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -ne 'widget-release-update.ps1' } | Sort-Object FullName)
+    # Windows PowerShell 5.1 ignores -Include with -LiteralPath. A running installer may be writing
+    # install-last.log in this same folder; only open actual source files when looking for a version.
+    $files = @(Get-ChildItem -LiteralPath $Dir -Recurse -Depth 3 -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in '.ps1', '.cs' -and $_.Name -ne 'widget-release-update.ps1' } | Sort-Object FullName)
     foreach ($f in $files) {
         $t = [IO.File]::ReadAllText($f.FullName)
         $m = [regex]::Match($t, "\`$script:Version\s*=\s*'(\d+\.\d+\.\d+)'")
@@ -170,12 +172,7 @@ function Get-ReleaseFromPage([string]$RepoName) {
 
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
-# ---------- -Register: called by the widget's installer ----------
-if ($Register) {
-    foreach ($p in @(@('Repo', $Repo), @('Asset', $Asset), @('Installer', $Installer))) {
-        if (-not $p[1]) { [Console]::Error.WriteLine("widget-release-update: -Register needs -$($p[0])"); exit 2 }
-    }
-    if ($Repo -notmatch '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$') { [Console]::Error.WriteLine('widget-release-update: -Repo must be owner/name'); exit 2 }
+function Register-WidgetUpdate {
     if (-not $Version) { $Version = Find-SourceVersion $SourceDir }
     if (-not (ConvertTo-Version $Version)) { $Version = '0.0.0' }   # unknown: the next release installs
     $null = New-Item -ItemType Directory -Force -Path $StateDir
@@ -188,15 +185,34 @@ if ($Register) {
         lastResult = $(if ($old) { $old.lastResult } else { '' })
     }
     Save-Config $cfg
-    if (-not $SkipTask) {
-        try { Register-UpdateTask }
-        catch {
-            Write-Log 'WARN' ("$Widget {0}: the daily update task could not be added: {1}" -f $Version, $_.Exception.Message)
-            exit 1
-        }
-    }
+    if (-not $SkipTask) { Register-UpdateTask }
     if ($SkipTask) { Write-Log 'OK' ("$Widget {0}: registered (no task: -NoTask)" -f $Version) }
     else { Write-Log 'OK' ("$Widget {0}: daily release check at 00:00 is on (task `"{1}`")" -f $Version, $TaskName) }
+}
+
+# ---------- -Register: called by the widget's installer ----------
+if ($Register) {
+    foreach ($p in @(@('Repo', $Repo), @('Asset', $Asset), @('Installer', $Installer))) {
+        if (-not $p[1]) { [Console]::Error.WriteLine("widget-release-update: -Register needs -$($p[0])"); exit 2 }
+    }
+    if ($Repo -notmatch '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$') { [Console]::Error.WriteLine('widget-release-update: -Repo must be owner/name'); exit 2 }
+    for ($retry = 0; ; $retry++) {
+        try {
+            Register-WidgetUpdate
+            break
+        }
+        catch {
+            $cause = $_.Exception.GetBaseException()
+            $detail = '{0}:{1} ({2}): {3}' -f (Split-Path -Leaf $_.InvocationInfo.ScriptName),
+                $_.InvocationInfo.ScriptLineNumber, $_.InvocationInfo.Line.Trim(), $cause.Message
+            if ($cause -isnot [IO.IOException] -or $retry -ge 3) {
+                Write-Log 'FAIL' $detail
+                exit 1
+            }
+            Write-Log 'WARN' ("retry {0}/3 in 2 s: {1}" -f ($retry + 1), $detail)
+            Start-Sleep -Seconds 2
+        }
+    }
     Limit-Log
     exit 0
 }
