@@ -31,6 +31,13 @@
         $actualText = @($cells | ForEach-Object { $_.Child.Child.Children[1].Text }) -join ' '
         Check "visible pill cells render all weekly values with the level brush, compact=$compact" (
             $actualText -eq $text -and $cells[0].Child.Child.Children[1].Foreground -eq $theme.redChipB) $actualText
+        $scoredRows = @($rows | ForEach-Object { $copy = @{} + $_; $copy.score = [pscustomobject]@{score=12; band='red'; parts=@()}; $copy })
+        Set-PantheonPillState @{} $scoredRows $theme @{status='ok'; scoresStatus='ok'} $time.UtcDateTime
+        $scoredMetrics = $script:PillState.metrics
+        $scoredDesc = [Windows.Automation.AutomationProperties]::GetName($pv.UI.Pill)
+        Check "the pill stays weekly-only when scores arrive, compact=$compact" (
+            ($scoredMetrics.value -join ' ') -eq $text -and ($scoredMetrics.level -join ' ') -eq $colors -and
+            ($scoredMetrics.label -join ' ') -eq $labels -and $scoredDesc -eq $desc) ($scoredMetrics.value -join ' ')
         $pv.UI.Pill.Measure([Windows.Size]::new([double]::PositiveInfinity,35))
         Check "pill expands to its measured cells, compact=$compact" ($pv.UI.Pill.DesiredSize.Width -ge $cells.Count * 36) $pv.UI.Pill.DesiredSize.Width
         Set-PantheonPillState @{} @() $theme @{status='no_token'} $time.UtcDateTime

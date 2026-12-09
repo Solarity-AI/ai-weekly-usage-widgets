@@ -110,7 +110,17 @@ try {
     Check 'user-scoped token round trips and can be replaced without exposing its value on disk' ($stored.Length -eq $testToken.Length -and -not $encrypted.Contains('fixture-value')) $stored.Length
     Write-PantheonCache (Join-Path $Root 'accounts.json') $registry
     Write-PantheonCache (Join-Path $Root 'machines.json') $machines
+    $script:dashCalls = 0; $script:dashAuth = @(); $script:olympusAuth = @(); $script:dashMode = 'ok'; $script:dashReply = $null
     function Invoke-RestMethod($Method, $Uri, $Headers, $Body, $ContentType, $MaximumRedirection, $TimeoutSec, $ErrorAction) {
+        if ($Uri -eq 'https://dashboard.solarityai.com/api/scores/today') {
+            if ($Method -ne 'Get' -or $MaximumRedirection -ne 0 -or -not $TimeoutSec) { throw 'Unexpected dashboard request.' }
+            $script:dashCalls++
+            $script:dashAuth += [string]$Headers.Authorization
+            if ($script:dashMode -eq '401') { throw (New-Object Net.WebException 'The remote server returned an error: (401) Unauthorized.') }
+            if ($script:dashMode -eq 'timeout') { throw (New-Object Net.WebException 'The operation has timed out.') }
+            return $script:dashReply
+        }
+        $script:olympusAuth += [string]$Headers.Authorization
         $request = ConvertFrom-Json $Body
         if ($Method -ne 'Post' -or $Uri -ne 'https://olympus-pantheon.up.railway.app/api/mcp' -or
                 $MaximumRedirection -ne 0 -or $Headers.Authorization -notlike 'Bearer *' -or
@@ -126,6 +136,9 @@ try {
     )
     $snapshot = Get-PantheonSnapshot $true
     Check 'collector entry point reads local registry and builds both pools' ($snapshot.status -eq 'ok' -and $snapshot.seats.Count -eq 5) $snapshot.status
+    Check 'without a score token the weekly view works and the dashboard is never called' (
+        $snapshot.scoresStatus -eq 'no_token' -and $script:dashCalls -eq 0 -and $snapshot.scoresMessage -match 'score token' -and
+        @($snapshot.seats | Where-Object { $null -ne $_.score }).Count -eq 0) $snapshot.scoresStatus
     $snapGemini = $snapshot.seats | Where-Object id -eq 'dual:gemini'
     $snapClaude = $snapshot.seats | Where-Object id -eq 'dual:claude-gpt'
     Check 'normal snapshot selects alternate CLI collector for both Antigravity pools' (
@@ -198,6 +211,63 @@ try {
     $env:PANTHEON_REGISTRY_DIR = Join-Path $Root 'unavailable-checkout'
     $cached = Get-PantheonSnapshot $true
     Check 'saved roster survives a temporarily unavailable registry' ($cached.status -eq 'ok' -and $cached.seats.Count -eq 5) $cached.seats.Count
+
+    # Day scores from Company Dashboard, with their own token.
+    $scoreToken = New-Object Security.SecureString
+    'score-fixture'.ToCharArray() | ForEach-Object { $scoreToken.AppendChar($_) }
+    Save-PantheonToken -Token $scoreToken -Kind scores
+    $scoreFile = [IO.File]::ReadAllText((Join-Path $env:LOCALAPPDATA 'PantheonWidget\day-scores-token.dpapi'))
+    Check 'the score token is stored apart from the Olympus token and encrypted' (
+        (Get-PantheonToken).Length -eq 13 -and (Get-PantheonToken -Kind scores).Length -eq 13 -and -not $scoreFile.Contains('score-fixture')) $scoreFile.Length
+    $today = Get-PantheonChicagoDay ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    $script:dashReply = ConvertFrom-Json ('{"day":"' + $today + '","seats":[
+      {"id":"alpha","label":"Alpha","score":72,"band":"amber","weakest":"commits","computedAt":"x","parts":[
+        {"key":"commits","label":"Commits","weight":30,"share":0.5,"points":15,"why":"Lost 18.8 points: few commits today"},
+        {"key":"reviews","label":"Reviews","weight":20,"share":null,"points":null,"why":"No data"},
+        {"key":"uptime","label":"Uptime","weight":50,"share":1,"points":50,"why":"Online all day"}]},
+      {"id":"dual","label":"Dual","score":null,"band":"unknown","weakest":null,"computedAt":"x","parts":[
+        {"key":"commits","label":"Commits","weight":30,"share":null,"points":null,"why":"No data"}]},
+      {"id":"beta","label":"Beta","score":85,"band":"purple","weakest":null,"computedAt":"x","parts":[]},
+      {"id":"new","label":"New","score":101,"band":"green","weakest":null,"computedAt":"x","parts":[]}]}')
+    $script:olympusAuth = @()
+    $scored = Get-PantheonSnapshot $true
+    $alphaScore = ($scored.seats | Where-Object id -eq 'alpha').score
+    Check 'only the score token goes to the dashboard and only the Olympus token to Olympus' (
+        $script:dashCalls -eq 1 -and ($script:dashAuth -join ',') -eq 'Bearer score-fixture' -and
+        $script:olympusAuth.Count -ge 1 -and @($script:olympusAuth | Where-Object { $_ -ne 'Bearer fixture-value' }).Count -eq 0) ($script:dashAuth -join ',')
+    Check 'a seat score arrives with its band and the weakest part without the points prefix' (
+        $scored.scoresStatus -eq 'ok' -and $alphaScore.score -eq 72 -and $alphaScore.band -eq 'amber' -and
+        $alphaScore.weakest -eq 'commits' -and $alphaScore.weakestWhy -eq 'few commits today') "$($scored.scoresStatus),$($alphaScore.score)"
+    $lostParts = @($alphaScore.parts)
+    Check 'points lost spread each weight over the parts that had data' (
+        $lostParts.Count -eq 3 -and [Math]::Abs($lostParts[0].lost - 18.75) -lt 0.001 -and $null -eq $lostParts[1].lost -and $lostParts[2].lost -eq 0) (($lostParts.lost) -join ',')
+    $pools = @($scored.seats | Where-Object seatId -eq 'dual')
+    Check 'both Antigravity pool rows share their seat score, a missing score stays unknown' (
+        $pools.Count -eq 2 -and @($pools | Where-Object { $null -eq $_.score -or $null -ne $_.score.score -or $_.score.band -ne 'unknown' }).Count -eq 0) $pools.Count
+    Check 'a malformed band or an out-of-range score is dropped, not shown' (
+        $null -eq ($scored.seats | Where-Object id -eq 'beta').score -and $null -eq ($scored.seats | Where-Object id -eq 'new').score) 'beta,new'
+    $script:dashMode = 'timeout'
+    $fromCache = Get-PantheonSnapshot $false
+    Check 'within 5 minutes the saved scores are used without calling the dashboard' (
+        $script:dashCalls -eq 1 -and $fromCache.scoresStatus -eq 'ok' -and ($fromCache.seats | Where-Object id -eq 'alpha').score.score -eq 72) $script:dashCalls
+    $stillCached = Get-PantheonSnapshot $true
+    Check 'a refresh calls the dashboard and a timeout keeps today''s saved scores' (
+        $script:dashCalls -eq 2 -and $stillCached.scoresStatus -eq 'ok' -and ($stillCached.seats | Where-Object id -eq 'alpha').score.score -eq 72) $script:dashCalls
+    $emptyFolder = Join-Path $Root ([Guid]::NewGuid().ToString('n'))
+    [void][IO.Directory]::CreateDirectory($emptyFolder)
+    $timedOut = Get-PantheonScoreState $emptyFolder $true ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    Check 'a timeout with nothing saved says scores are unavailable' ($timedOut.status -eq 'unavailable' -and $timedOut.byId.Count -eq 0) $timedOut.status
+    $script:dashMode = 'ok'
+    $script:dashReply.day = '2000-01-01'
+    $wrongDay = Get-PantheonScoreState $emptyFolder $true ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    Check 'a reply for another day is dropped' ($wrongDay.status -eq 'unavailable' -and $wrongDay.byId.Count -eq 0 -and
+        -not (Test-Path (Join-Path $emptyFolder 'day-scores.json'))) $wrongDay.status
+    $script:dashMode = '401'
+    $refused = Get-PantheonSnapshot $true
+    Check 'a refused score token says so and leaves the weekly rows and status unchanged' (
+        $refused.scoresStatus -eq 'unauthorized' -and $refused.status -eq 'ok' -and $refused.seats.Count -eq 5 -and
+        ($refused.seats | Where-Object id -eq 'dual:claude-gpt').weekly -eq $stillCached.seats.Where({ $_.id -eq 'dual:claude-gpt' })[0].weekly -and
+        @($refused.seats | Where-Object { $null -ne $_.score }).Count -eq 0) $refused.scoresStatus
 } finally {
     $env:LOCALAPPDATA = $originalLocal
     $env:PANTHEON_REGISTRY_DIR = $originalRegistry
