@@ -257,8 +257,9 @@ function Add-PantheonScoreDetail {
 }
 
 # The overview's columns (DIP, before the overview's scale): the account column fits its longest name or sub-line
-# plus 48 screen pixels, then Weekly, 5-hour and Score share the rest of the card's width in 3 equal columns, then the
-# arrow right beside the Score column. The columns abut (no gap between 2 adjacent columns) and fill the card.
+# plus 48 screen pixels, then Weekly, 5-hour and Score in 3 equal columns spread over the rest of the card's width (no
+# 2 adjacent columns' content more than 160 screen pixels apart), then the arrow column, its arrow at the card's right
+# edge. The columns abut (no gap between 2 adjacent columns) and fill the card.
 $script:PantheonColumns = @{ account = 430; number = 160; arrow = 24 }
 
 function New-PantheonGrid {
@@ -272,22 +273,34 @@ function New-PantheonGrid {
     return $grid
 }
 
+# The most content may sit apart in the overview: from the account text to the Weekly block and between 2 adjacent
+# number blocks, in screen pixels (#457).
+$script:PantheonMaxGap = 160
+
 # The column widths from the measured content. The account column fits its longest name or sub-line plus 48 screen
 # pixels; Weekly, 5-hour and Score share the rest of the available width in 3 equal columns, each column's numbers 1
-# right-aligned block centred in it, and the arrow sits right after Score, so the list fills the card from edge to edge
-# with its numbers spread evenly. Without a finite width (measuring), each number column is its widest cell plus 16.
-# When the card is too narrow, the number columns, then the account column, give way (the sub-line then ends in an
-# ellipsis).
+# right-aligned block (its header ending on the same edge) centred in it, so the blocks are spread evenly. On a wide
+# card the number columns stop growing where 2 adjacent blocks, or the account text and the Weekly block, would sit
+# more than $script:PantheonMaxGap screen pixels apart; the arrow column takes the rest, its arrow at the card's right
+# edge. Without a finite width (measuring), each number column is its widest cell plus 16. When the card is too narrow,
+# the number columns, then the account column, give way (the sub-line then ends in an ellipsis).
 function Get-PantheonColumns {
     param([double]$Identity, [double[]]$Numbers, [double]$Scale, [double]$Available, [double[]]$Headers = @(0, 0, 0))
-    $room = 48.0 / [Math]::Max(1.0, $Scale)
+    $perPixel = 1.0 / [Math]::Max(1.0, $Scale)
+    $room = 48.0 * $perPixel
     $account = [Math]::Ceiling($Identity + $room)
-    $widest = [Math]::Ceiling((@($Numbers) + @($Headers) | Measure-Object -Maximum).Maximum) + 16
+    $blocks = @(for ($i = 0; $i -lt 3; $i++) { [Math]::Ceiling([Math]::Max([double]$Numbers[$i], [double]$Headers[$i])) })
+    $widest = [Math]::Ceiling(($blocks | Measure-Object -Maximum).Maximum) + 16
     $arrow = 24
     $number = $widest
     if (-not [double]::IsInfinity($Available)) {
-        $number = [Math]::Max($widest, ($Available - $account - $arrow) / 3)
+        # Centred in equal columns of width W, 2 adjacent blocks sit W - (b1 + b2) / 2 apart, and the Weekly block
+        # sits room + (W - b1) / 2 after the account text.
+        $gap = $script:PantheonMaxGap * $perPixel
+        $cap = [Math]::Min($gap + [Math]::Min(($blocks[0] + $blocks[1]) / 2, ($blocks[1] + $blocks[2]) / 2), $blocks[0] + 2 * ($gap - $room))
+        $number = [Math]::Max($widest, [Math]::Min(($Available - $account - $arrow) / 3, $cap))
         if ($account + 3 * $number + $arrow -gt $Available) { $account = [Math]::Max(200, $Available - 3 * $number - $arrow) }
+        $arrow = [Math]::Max($arrow, $Available - $account - 3 * $number)
     }
     return @{ account = $account; number = $number; arrow = $arrow; width = $account + 3 * $number + $arrow }
 }
@@ -313,8 +326,7 @@ function Measure-PantheonColumns {
     return @{ grids = $grids; identity = $identity; numbers = $numbers; headers = $headers }
 }
 
-# Give every row's grid the same columns. The gaps are measured between the rows' numbers; a wider header only sets
-# the columns' least width.
+# Give every row's grid the same columns.
 function Set-PantheonColumns {
     param($Measured, [double]$Scale, [double]$Available)
     $numbers = $Measured.numbers
@@ -323,18 +335,13 @@ function Set-PantheonColumns {
     foreach ($grid in $Measured.grids) {
         $widths = @($columns.account, $columns.number, $columns.number, $columns.number, $columns.arrow)
         for ($i = 0; $i -lt 5; $i++) { $grid.ColumnDefinitions[$i].Width = New-Object Windows.GridLength($widths[$i]) }
-        $isRow = $grid.Parent -is [Windows.Controls.Button]
         foreach ($child in $grid.Children) {
             $index = [Windows.Controls.Grid]::GetColumn($child)
             if ($index -lt 1 -or $index -gt 3) { continue }
-            $block = [Math]::Ceiling($numbers[$index - 1])
-            if ($isRow) {
-                # Each column's numbers share 1 right edge (tabular digits line up by place), and that block is centred.
-                $child.Width = $block; $child.TextAlignment = 'Right'
-            } else {
-                # Each header ends on its numbers' right edge.
-                $child.HorizontalAlignment = 'Right'; $child.Margin = New-Object Windows.Thickness(0, 0, [Math]::Max(0, ($columns.number - $block) / 2), 0)
-            }
+            # Each column's numbers and its header share 1 right-aligned box (tabular digits line up by place), as wide
+            # as the wider of the 2 and centred in the column, so the header ends exactly on its numbers' right edge.
+            $child.Width = [Math]::Ceiling([Math]::Max($numbers[$index - 1], $Measured.headers[$index - 1]))
+            $child.TextAlignment = 'Right'; $child.HorizontalAlignment = 'Center'; $child.Margin = '0'
         }
     }
     return $columns
