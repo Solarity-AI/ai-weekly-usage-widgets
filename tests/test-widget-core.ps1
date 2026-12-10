@@ -1,199 +1,16 @@
 ﻿# SPDX-FileCopyrightText: 2026 Solarity AI LLC <https://solarityai.com>
 # SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
-# SIMULATED tests for the Claude widget. Fake CLAUDE_CONFIG_DIR with non-credential placeholder values; no network.
+# SIMULATED tests for the widget core (pantheon-widget.ps1): its helper functions, settings, history, alerts, card
+# layout, installer, watchdog, --render, --probe and start-up. Fixture data only; no network.
 param([string]$Dir, [string]$Root)
 $ErrorActionPreference = 'Stop'
-$Collector = Join-Path $Dir 'claude-usage.ps1'; $Widget = Join-Path $Dir 'claude-usage-widget.ps1'
+$Widget = Join-Path $Dir 'pantheon-widget.ps1'
 $utf8 = New-Object Text.UTF8Encoding($false)
 if (Test-Path $Root) { Remove-Item $Root -Recurse -Force }
-$cfg = Join-Path $Root 'claude-home'; [void](New-Item -ItemType Directory -Path $cfg -Force)
-$cache = Join-Path $Root 'cache\usage-cache.json'
+[void](New-Item -ItemType Directory -Path $Root -Force)
 $results = New-Object System.Collections.ArrayList
-function Check($name, [bool]$ok, $detail) { [void]$results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Check = $name; Detail = "$detail" }) }
-function Set-Creds([long]$expMs, [string]$acct = 'fixture-acct-A') {
-    [IO.File]::WriteAllText((Join-Path $cfg '.credentials.json'), (ConvertTo-Json @{ claudeAiOauth = @{ accessToken = 'fixture-not-a-real-token-0000'; refreshToken = 'fixture-refresh'; expiresAt = $expMs; subscriptionType = 'team' } }), $utf8)
-    [IO.File]::WriteAllText((Join-Path $cfg '.claude.json'), (ConvertTo-Json @{ oauthAccount = @{ accountUuid = $acct; organizationUuid = 'fixture-org'; emailAddress = 'fixture@example.invalid' } }), $utf8)
-}
-function Resp($name, $obj) { $p = Join-Path $Root "$name.json"; [IO.File]::WriteAllText($p, (ConvertTo-Json $obj -Depth 10), $utf8); $p }
-# Fake Claude Code CLIs (never the real one): "renew" pushes the fixture expiry into the future, "fail" changes nothing.
-$calls = Join-Path $Root 'cli-calls.txt'
-$fakeOk = Join-Path $Root 'fake-claude-ok.cmd'
-[IO.File]::WriteAllText($fakeOk, ("@echo off`r`necho %*>>""$calls""`r`npowershell -NoProfile -Command ""`$p = Join-Path `$env:CLAUDE_CONFIG_DIR '.credentials.json'; `$j = Get-Content `$p -Raw | ConvertFrom-Json; `$j.claudeAiOauth.expiresAt = 4102444800000; [IO.File]::WriteAllText(`$p, (`$j | ConvertTo-Json -Depth 5))""`r`n"))
-$fakeFail = Join-Path $Root 'fake-claude-fail.cmd'
-[IO.File]::WriteAllText($fakeFail, "@echo off`r`necho %*>>""$calls""`r`nexit /b 1`r`n")
-function Run([string[]]$extra, [string]$home1 = $cfg, [string]$cli = $fakeFail) {
-    $env:CLAUDE_CONFIG_DIR = $home1
-    $psi = New-Object Diagnostics.ProcessStartInfo (Join-Path $PSHOME 'powershell.exe'), ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Diagnostics -CachePath "{1}" -ClaudeCliPath "{2}" {3}' -f $Collector, $cache, $cli, ($extra -join ' '))
-    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true; $psi.StandardOutputEncoding = $utf8; $psi.StandardErrorEncoding = $utf8
-    $p = [Diagnostics.Process]::Start($psi); $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync(); $p.WaitForExit()
-    $env:CLAUDE_CONFIG_DIR = $null
-    $json = $null; try { $json = $o.Result | ConvertFrom-Json } catch { }
-    [pscustomobject]@{ code = $p.ExitCode; raw = $o.Result.Trim(); lines = @($o.Result -split "`n" | Where-Object { $_.Trim() }).Count; json = $json; diag = $e.Result.Trim() }
-}
-$future = 4102444800000
-Set-Creds $future
-$full = Resp 'full' ([ordered]@{
-    five_hour = [ordered]@{ utilization = 22.5; resets_at = '2030-11-13T01:59:59.912345+00:00' }
-    seven_day = [ordered]@{ utilization = 61; resets_at = '2030-11-19T02:59:41.5+00:00' }
-    seven_day_oauth_apps = $null
-    seven_day_opus = [ordered]@{ utilization = 80; resets_at = '2030-11-19T02:59:41+00:00' }
-    seven_day_sonnet = [ordered]@{ utilization = $null; resets_at = $null }
-    extra_usage = [ordered]@{ is_enabled = $true; monthly_limit = 5000; used_credits = 1250; utilization = 25.0 } })
-
-$r = Run @('-TestResponseFile', $full, '-Force')
-Check 'stdout is exactly 1 JSON document' ($r.lines -eq 1 -and $null -ne $r.json) "lines=$($r.lines)"
-Check 'seven_day -> weekly (604800), left = 100 - used' ($r.json.weekly.used -eq 61 -and $r.json.weekly.left -eq 39 -and $r.json.weekly.window_seconds -eq 604800) ($r.json.weekly | ConvertTo-Json -Compress)
-Check 'five_hour -> session (18000)' ($r.json.session.used -eq 22.5 -and $r.json.session.window_seconds -eq 18000) ($r.json.session | ConvertTo-Json -Compress)
-Check 'ISO +00:00 / fractional -> UTC Z' ($r.json.weekly.resets_at -eq '2030-11-19T02:59:41Z' -and $r.json.session.resets_at -eq '2030-11-13T01:59:59Z') "$($r.json.weekly.resets_at) $($r.json.session.resets_at)"
-Check 'scoped Opus kept; null Sonnet skipped; weekly not overwritten' (@($r.json.scoped).Count -eq 1 -and $r.json.scoped[0].id -eq 'seven_day_opus' -and $r.json.scoped[0].name -eq 'Opus' -and $r.json.scoped[0].kind -eq 'weekly' -and $r.json.weekly.used -eq 61) ($r.json.scoped | ConvertTo-Json -Compress)
-Check 'single scoped item serialized as array' ($r.raw.Contains('"scoped":[{')) ''
-Check 'plan from local sign-in, extra usage %' ($r.json.plan -eq 'team' -and $r.json.extra_usage.enabled -eq $true -and $r.json.extra_usage.utilization -eq 25) ($r.json.extra_usage | ConvertTo-Json -Compress)
-Check 'exit 0 live, verified' ($r.code -eq 0 -and $r.json.source -eq 'live' -and $r.json.account_verified -eq $true) $r.diag
-# #74: a cache that can't be saved still returns the reading and leaves a "warn:" line for the widget log.
-$keepCache = $cache; $cache = Join-Path $Root 'cache-dir\usage-cache.json'; [void](New-Item -ItemType Directory -Path $cache -Force)
-try { $r = Run @('-TestResponseFile', $full, '-Force') } finally { $cache = $keepCache }
-Check '#74: cache write failure -> reading kept, warn: line on stderr' ($r.code -eq 0 -and $r.json.source -eq 'live' -and $r.diag -match '(?m)^warn: cache not saved: ') $r.diag
-
-# Account check: the saved token belongs to another account than Claude Code's own record -> account_warning.
-$keepCache = $cache; $cache = Join-Path $Root 'acct-cache\usage-cache.json'
-try {
-    $same = Resp 'profile-same' @{ account = @{ uuid = 'fixture-acct-A' } }
-    $other = Resp 'profile-other' @{ account = @{ uuid = 'fixture-acct-B' } }
-    $r = Run @('-TestResponseFile', $full, '-TestProfileFile', $same, '-Force')
-    Check 'account check: same account -> no account_warning' ($r.code -eq 0 -and $null -eq $r.json.account_warning -and $r.raw.Contains('"account_warning":null')) $r.raw
-    Set-Creds $future   # new .credentials.json write time -> checked again at once
-    $r = Run @('-TestResponseFile', $full, '-TestProfileFile', $other, '-Force')
-    Check 'account check: other account -> account_warning with the fix' ($r.code -eq 0 -and [string]$r.json.account_warning -match 'different account' -and [string]$r.json.account_warning -match 'Sign in again' -and [string]$r.json.account_warning -notmatch 'fixture-acct') $r.json.account_warning
-    $st = Get-Content (Join-Path (Split-Path $cache) 'collector-state.json') -Raw
-    Check 'account check: state keeps only 0/1, no account ids' ($st -match '"acct_mismatch":1' -and $st -notmatch 'fixture-acct') $st
-    $r = Run @('-TestResponseFile', $full, '-TestProfileFile', $same)
-    Check 'account check: cache hit keeps the warning, no new check within 10 min' ($r.diag -match 'cache=hit' -and [string]$r.json.account_warning -match 'different account') $r.diag
-    $r = Run @('-TestResponseFile', $full, '-TestProfileFile', $same, '-Force')
-    Check 'account check: throttled to 10 min (same credentials file)' ([string]$r.json.account_warning -match 'different account') ''
-    Start-Sleep -Milliseconds 50; Set-Creds $future   # signed in again: re-checked, warning gone
-    $r = Run @('-TestResponseFile', $full, '-TestProfileFile', $same, '-Force')
-    Check 'account check: sign-in again with the right account clears the warning' ($null -eq $r.json.account_warning) $r.raw
-    Set-Creds $future
-    $r = Run @('-TestResponseFile', $full, '-TestProfileFile', $other, '-Force')
-    Set-Creds $future
-    $r2 = Run @('-TestResponseFile', $full, '-TestProfileFile', (Resp 'profile-bad' @{ nope = 1 }), '-Force')
-    Check 'account check: unreadable profile -> no warning for the new credentials (unknown, never guessed)' ($null -eq $r2.json.account_warning -and $r2.code -eq 0) $r2.raw
-} finally { $cache = $keepCache }
 $src1 = Get-Content $Widget -Raw
-Check 'widget (source check): account_warning goes into the status box' ($src1 -match '\$d\.account_warning\) \{ \[void\]\$status\.Add') ''
-
-$r = Run @('-TestResponseFile', (Resp 'no7' ([ordered]@{ five_hour = [ordered]@{ utilization = 40; resets_at = '2026-11-13T01:00:00+00:00' }; seven_day = $null })), '-Force')
-Check '#338: null weekly (empty week after a reset) -> 0% used, no reset time, never the 5-hour value' ($r.json.weekly.used -eq 0 -and $r.json.weekly.left -eq 100 -and $null -eq $r.json.weekly.resets_at -and $r.json.weekly.window_seconds -eq 604800 -and $r.json.session.used -eq 40 -and $r.raw.Contains('"scoped":[]')) $r.raw
-$r = Run @('-TestResponseFile', (Resp 'ab_null' ([ordered]@{ five_hour = $null; seven_day = $null })), '-Force')
-Check '#338: null five_hour and seven_day -> both 0% used, no limit reached' ($r.json.weekly.used -eq 0 -and $null -eq $r.json.weekly.resets_at -and $r.json.session.used -eq 0 -and $r.json.session.window_seconds -eq 18000 -and $r.json.limit_reached -eq $false) $r.raw
-$r = Run @('-TestResponseFile', (Resp 'abs_key' ([ordered]@{ five_hour = [ordered]@{ utilization = 40; resets_at = '2026-11-13T01:00:00+00:00' }; seven_day_opus = [ordered]@{ utilization = 5; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
-Check '#338: an absent seven_day key stays null (only an explicit null is 0%)' ($null -eq $r.json.weekly -and $r.json.session.used -eq 40) $r.raw
-$r = Run @('-TestResponseFile', (Resp 'zero' ([ordered]@{ five_hour = $null; seven_day = [ordered]@{ utilization = 0; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
-Check 'used 0 -> left 100; null five_hour -> 0% session (#338)' ($r.json.weekly.left -eq 100 -and $r.json.session.used -eq 0 -and $r.json.limit_reached -eq $false) ''
-$r = Run @('-TestResponseFile', (Resp 'max' ([ordered]@{ seven_day = [ordered]@{ utilization = 100; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
-Check 'used 100 -> left 0, limit_reached' ($r.json.weekly.left -eq 0 -and $r.json.limit_reached -eq $true) ''
-$r = Run @('-TestResponseFile', (Resp 'smax' ([ordered]@{ five_hour = [ordered]@{ utilization = 100; resets_at = '2030-11-13T01:00:00+00:00' }; seven_day = [ordered]@{ utilization = 40; resets_at = '2030-11-19T02:59:41+00:00' } })), '-Force')
-Check '#39: 5-hour window at 100% -> limit_reached (weekly 40%)' ($r.json.session.left -eq 0 -and $r.json.limit_reached -eq $true) $r.raw
-
-$a = Run @('-TestResponseFile', $full, '-Force'); Start-Sleep -Seconds 2
-$b = Run @('-TestResponseFile', $full)
-Check 'cache hit: 0 HTTP calls, same fetched_at' ($b.diag -match 'http_calls=0 cache=hit' -and $b.json.fetched_at -eq $a.json.fetched_at -and $b.json.age_seconds -ge 1) "$($b.diag) a=$($a.json.fetched_at) b=$($b.json.fetched_at)"
-$c = Run @('-TestResponseFile', $full, '-Force')
-Check '-Force bypasses cache' ($c.diag -match 'http_calls=1 cache=bypassed .*source=live') $c.diag
-Check 'cache written via atomic replace (no .tmp left, updated)' (@(Get-ChildItem (Split-Path $cache) -Filter '*.tmp').Count -eq 0 -and ((Get-Content $cache -Raw | ConvertFrom-Json).observation.fetched_at -eq $c.json.fetched_at)) ''
-$ct = Get-Content $cache -Raw
-Check 'cache holds no token/account/email' (-not $ct.Contains('fixture-not-a-real') -and -not $ct.Contains('fixture-acct') -and -not $ct.Contains('@')) ''
-
-$e = Run @('-TestHttpStatus', '401', '-Force')
-Check '401 -> stale cache, sanitized message, exit 2' ($e.code -eq 2 -and $e.json.source -eq 'cache' -and $e.json.stale -and $e.json.error.code -eq 'http_401' -and $e.json.fetched_at -eq $c.json.fetched_at) $e.json.error.message
-$n = Run @('-TestHttpStatus', '-1', '-Force')
-Check 'network failure -> stale cache' ($n.code -eq 2 -and $n.json.error.code -eq 'network') ''
-Set-Creds 1000000000000
-Remove-Item $calls, (Join-Path $Root 'cache\collector-state.json') -Force -ErrorAction SilentlyContinue   # the 401 tests above legitimately tried a renewal
-$x = Run @('-Force', '-NoRenew')
-Check 'expired token + -NoRenew: no HTTP, no CLI, auth_expired, stale cache' ($x.diag -match 'http_calls=0' -and $x.diag -match 'renew=none' -and $x.json.error.code -eq 'auth_expired' -and $x.json.source -eq 'cache' -and $x.code -eq 2 -and -not (Test-Path $calls)) $x.json.error.message
-$x = Run @('-Force')
-Check 'expired + CLI renewal fails: auth_expired stale, CLI called once' ($x.diag -match 'renew=exit_1' -and $x.json.error.code -eq 'auth_expired' -and $x.json.error.message -match 'retry within 10 minutes' -and @(Get-Content $calls).Count -eq 1) "$($x.diag) | $($x.json.error.message)"
-Check 'renewal uses the local /usage command, no session saved, no MCP' ((Get-Content $calls -Raw) -match '-p "/usage" --no-session-persistence --strict-mcp-config') (Get-Content $calls -Raw)
-$x = Run @('-Force')
-Check 'failed renewal throttled: CLI not run again within 10 min' ($x.diag -match 'renew=throttled' -and @(Get-Content $calls).Count -eq 1) $x.diag
-Remove-Item (Join-Path $Root 'cache\collector-state.json') -Force
-$x = Run @('-TestResponseFile', $full, '-Force') $cfg $fakeOk
-Check 'expired + CLI renews: live data in the same run' ($x.diag -match 'renew=renewed' -and $x.diag -match 'http_calls=1' -and $x.json.source -eq 'live' -and $x.code -eq 0) $x.diag
-$x = Run @('-TestResponseFile', $full, '-Force') $cfg $fakeOk
-Check 'valid token: CLI never run' ($x.diag -match 'renew=none' -and @(Get-Content $calls).Count -eq 2) $x.diag
-Set-Creds 1000000000000
-Remove-Item (Join-Path $Root 'cache\collector-state.json') -Force
-$x = Run @('-Force') $cfg (Join-Path $Root 'no-such-claude.exe')
-Check 'no CLI found: clear message' ($x.diag -match 'renew=no_cli' -and $x.json.error.message -match 'was not found') $x.json.error.message
-# #52: the Claude desktop app's bundled Claude Code (not on PATH) is found; newest version wins (2.1.10 over 2.1.9).
-$app = Join-Path $Root 'localappdata'; $cc = Join-Path $app 'Claude-Data\claude_fixture\claude-code'
-$v9 = Join-Path $cc (Join-Path '2.1.9' 'aaa'); $v10 = Join-Path $cc (Join-Path '2.1.10' 'bbb')
-[void](New-Item -ItemType Directory -Path $v9, $v10 -Force)
-[IO.File]::WriteAllText((Join-Path $v9 'claude.exe'), 'not a program', $utf8)
-Copy-Item (Join-Path $env:SystemRoot 'System32\whoami.exe') (Join-Path $v10 'claude.exe')
-Remove-Item (Join-Path $Root 'cache\collector-state.json') -Force
-# #70: isolated profile, so a Claude Code installed on this PC (%USERPROFILE%\.local\bin, PATH) can't leak into the test.
-function Invoke-IsolatedProfile([scriptblock]$Body) {
-    $saved = @{}; foreach ($k in 'LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'HOME', 'PATH') { $saved[$k] = [Environment]::GetEnvironmentVariable($k) }
-    $env:LOCALAPPDATA = $app; $env:APPDATA = (Join-Path $Root 'no-appdata'); $env:USERPROFILE = (Join-Path $Root 'profile'); $env:HOME = $env:USERPROFILE
-    $env:PATH = (Join-Path $env:SystemRoot 'System32') + ';' + $env:SystemRoot
-    try { & $Body } finally { foreach ($k in @($saved.Keys)) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
-}
-$x = Invoke-IsolatedProfile { Run @('-Force') $cfg '' }
-Check '#52: bundled desktop-app CLI found, newest version' ($x.diag -match 'renew=exit_' -and $x.diag -notmatch 'renew=(no_cli|start_failed)') $x.diag
-Set-Creds $future
-Remove-Item (Join-Path $Root 'cache\collector-state.json') -Force
-$x = Run @('-TestHttpStatus', '401', '-Force') $cfg $fakeOk
-Check '401: one CLI renewal then one retry' ($x.diag -match 'renew=renewed' -and $x.diag -match 'http_calls=2' -and $x.json.error.code -eq 'http_401') $x.diag
-Remove-Item (Join-Path $Root 'cache\collector-state.json') -Force
-$x = Run @('-TestHttpStatus', '429', '-Force')
-$st = Get-Content (Join-Path $Root 'cache\collector-state.json') -Raw | ConvertFrom-Json
-Check '429: backoff saved (~2 min), stale cache, next try time shown' ($x.code -eq 2 -and $x.json.error.code -eq 'http_429' -and $st.backoff_count -eq 1 -and ($st.backoff_until - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) -gt 100 -and $x.json.error.message -match 'next try at') $x.json.error.message
-Check 'state file holds no token/account' (-not (Get-Content (Join-Path $Root 'cache\collector-state.json') -Raw).Contains('fixture')) ''
-$x = Run @('-TestResponseFile', $full, '-TestNowUnix', ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 90))   # cache older than 60 s, backoff still running
-Check 'during backoff: 0 HTTP calls, stale cache' ($x.diag -match 'http_calls=0' -and $x.diag -match 'backoff' -and $x.json.stale -eq $true) $x.diag
-$x = Run @('-TestResponseFile', $full, '-Force')
-$st = Get-Content (Join-Path $Root 'cache\collector-state.json') -Raw | ConvertFrom-Json
-Check 'Refresh now (-Force) ignores backoff; success clears it' ($x.diag -match 'http_calls=1' -and $x.json.source -eq 'live' -and $st.backoff_count -eq 0) $x.diag
-$stPath = Join-Path $Root 'cache\collector-state.json'
-$nowU = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-[IO.File]::WriteAllText($stPath, ('{{"backoff_until":{0},"backoff_count":3,"backoff_code":"http_503","renew_at":{0},"cli_read_at":{0}}}' -f ($nowU + 86400)), $utf8)
-$x = Run @('-TestResponseFile', $full, '-TestNowUnix', ($nowU + 90))
-Check 'QA-02 #90: back-off a day ahead (clock jumped back) is dropped, live read' ($x.code -eq 0 -and $x.json.source -eq 'live' -and $x.diag -match 'http_calls=1') $x.diag
-[IO.File]::WriteAllText($stPath, '{"backoff_until":"soon","backoff_count":"many","renew_at":[1],"cli_read_at":{"a":1}}', $utf8)
-$x = Run @('-TestResponseFile', $full, '-TestNowUnix', ($nowU + 200))
-Check 'QA-02 #90: non-number state values keep defaults, no internal error' ($x.code -eq 0 -and $x.json.source -eq 'live') "$($x.code) $($x.json.error.code)"
-[IO.File]::WriteAllText($stPath, '{"backoff_until": Gül_Şahin}', $utf8)
-$x = Run @('-TestResponseFile', $full, '-TestNowUnix', ($nowU + 300))
-Check 'QA-17 #105: warnings reach the widget as UTF-8 (non-ASCII kept)' ($x.code -eq 0 -and $x.diag.Contains('warn: state file unreadable') -and $x.diag.Contains('Gül_Şahin')) $x.diag
-Remove-Item $stPath -Force
-$cAst = [System.Management.Automation.Language.Parser]::ParseFile($Collector, [ref]$null, [ref]$null)
-& {
-    $script:Inv = [Globalization.CultureInfo]::InvariantCulture
-    foreach ($f in $cAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'ConvertTo-Number', 'ConvertTo-UtcDate', 'Format-Iso', 'New-Window' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
-    $bad = $null; $err = ''
-    try { $bad = New-Window 40 1e30 $null } catch { $err = $_.Exception.Message }
-    $okW = New-Window 40 604800 $null
-    Check 'QA-18 #106: absurd window length is skipped, not an overflow' ($null -eq $bad -and -not $err -and $okW.window_seconds -eq 604800) $err
-}
-$rb = Run @('-TestHttpStatus', '503', '-TestNowUnix', '1921287700')
-Check 'reset passed -> weekly null + reset_passed' ($null -eq $rb.json.weekly -and @($rb.json.reset_passed) -contains 'weekly') ($rb.json.reset_passed -join ',')
-Set-Creds $future 'fixture-acct-B'
-$ac = Run @('-TestHttpStatus', '401')
-Check 'account change -> cache not used, unavailable' ($ac.diag -match 'cache=incompatible' -and $ac.json.status -eq 'unavailable' -and $ac.code -eq 3) $ac.diag
-Remove-Item (Join-Path $cfg '.credentials.json')
-$m = Run @('-Force')
-Check 'missing sign-in -> auth_missing, no HTTP' ($m.json.error.code -eq 'auth_missing' -and $m.diag -match 'http_calls=0') $m.json.error.message
-Check '#71: sign-in errors point to Sign in again, terminal only as fallback' ($m.json.error.message.Contains('choose Sign in again (or run "claude" in a terminal)')) $m.json.error.message
-$ch = Run @('-Force') (Join-Path $Root 'nope')
-Check 'missing CLAUDE_CONFIG_DIR honored (no fallback)' ($ch.json.error.code -eq 'config_missing') $ch.json.error.message
-$cb = Run @('-Force') 'C:\bad|dir?'
-Check '#33: invalid CLAUDE_CONFIG_DIR path -> config_missing, 1 JSON document' ($cb.lines -eq 1 -and $cb.json.error.code -eq 'config_missing' -and $cb.code -eq 3) "$($cb.raw) | $($cb.diag)"
-Set-Creds $future
-$bad = Join-Path $Root 'bad.json'; [IO.File]::WriteAllText($bad, '<html>', $utf8)
-$br = Run @('-TestResponseFile', $bad, '-Force')
-Check 'non-JSON -> bad_response' ($br.json.error.code -eq 'bad_response') ''
+function Check($name, [bool]$ok, $detail) { [void]$results.Add([pscustomobject]@{ Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Check = $name; Detail = "$detail" }) }
 
 # Widget functions loaded via AST only (widget is never run)
 $tok = $null; $err = $null
@@ -296,10 +113,10 @@ try {
     $script:PsExe = Join-Path $PSHOME 'powershell.exe'   # read by the installer's functions
     $SourceDir = $Dir   # as from the unzipped release: the updater sits next to install.ps1
     Register-ReleaseUpdate
-    $ruCfgPath = Join-Path $ruHome 'claude-usage-widget\config.json'
+    $ruCfgPath = Join-Path $ruHome 'pantheon-usage-widget\config.json'
     $ruCfg = $(if (Test-Path -LiteralPath $ruCfgPath) { Get-Content -LiteralPath $ruCfgPath -Raw | ConvertFrom-Json })
     $ruVer = [regex]::Match([IO.File]::ReadAllText($Widget), "(?m)^\`$script:Version\s*=\s*'([0-9.]+)'").Groups[1].Value
-    Check 'release updates: a good install registers the daily check with this widget''s release values and version' ($null -ne $ruCfg -and $ruCfg.widget -eq 'Claude usage widget' -and $ruCfg.repo -eq 'Solarity-AI/pantheon-ai-weekly-usage-widgets' -and $ruCfg.asset -eq 'claude-usage-widget.zip' -and $ruCfg.installer -eq 'claude-usage-widget\install.ps1' -and $ruCfg.version -eq $ruVer -and (Test-Path -LiteralPath (Join-Path $ruHome 'claude-usage-widget\widget-release-update.ps1')) -and ($ruLines -join ' ') -match '^OK Daily release check at 00:00 is on') "$($ruLines -join ' | ') version=$($ruCfg.version) want=$ruVer"
+    Check 'release updates: a good install registers the daily check with this widget''s release values and version' ($null -ne $ruCfg -and $ruCfg.widget -eq 'Pantheon usage widget' -and $ruCfg.repo -eq 'Solarity-AI/pantheon-ai-weekly-usage-widgets' -and $ruCfg.asset -eq 'ai-usage-taskbar-widgets.zip' -and $ruCfg.installer -eq 'pantheon-widget\install.ps1' -and $ruCfg.version -eq $ruVer -and (Test-Path -LiteralPath (Join-Path $ruHome 'pantheon-usage-widget\widget-release-update.ps1')) -and ($ruLines -join ' ') -match '^OK Daily release check at 00:00 is on') "$($ruLines -join ' | ') version=$($ruCfg.version) want=$ruVer"
     $ruBad = Join-Path $Root 'release-bad'; [void](New-Item -ItemType Directory -Path $ruBad -Force)
     [IO.File]::WriteAllText((Join-Path $ruBad 'widget-release-update.ps1'), "[Console]::Error.WriteLine('task refused'); exit 1")
     $SourceDir = $ruBad; $ruLines.Clear(); $ruThrew = ''
@@ -309,10 +126,10 @@ try {
     Register-ReleaseUpdate
     Check 'release updates: no updater next to install.ps1 is a note' (($ruLines -join ' ') -match '^NOTE .*widget-release-update\.ps1 is missing') ($ruLines -join ' | ')
     $ruLines.Clear()
-    Unregister-ReleaseUpdate 'Claude usage widget'
-    Check 'release updates: uninstall removes the daily check and its folder' (-not (Test-Path -LiteralPath (Join-Path $ruHome 'claude-usage-widget')) -and ($ruLines -join ' ') -match 'OK   Removed the daily release check') ($ruLines -join ' | ')
+    Unregister-ReleaseUpdate 'Pantheon usage widget'
+    Check 'release updates: uninstall removes the daily check and its folder' (-not (Test-Path -LiteralPath (Join-Path $ruHome 'pantheon-usage-widget')) -and ($ruLines -join ' ') -match 'OK   Removed the daily release check') ($ruLines -join ' | ')
     $ruLines.Clear()
-    Unregister-ReleaseUpdate 'Claude usage widget'   # no updater copy left: the task goes by name (skipped under NO_TASK)
+    Unregister-ReleaseUpdate 'Pantheon usage widget'   # no updater copy left: the task goes by name (skipped under NO_TASK)
     Check 'release updates: uninstall with no updater copy left still succeeds' (($ruLines -join ' ') -match 'OK   Removed the daily release check') ($ruLines -join ' | ')
 } finally {
     $env:SOLARITY_WIDGET_UPDATE_HOME = $ruSave[0]; $env:SOLARITY_WIDGET_UPDATE_NO_TASK = $ruSave[1]
@@ -322,7 +139,7 @@ $ruCall = [regex]::Matches($iSrc, '(?m)^Register-ReleaseUpdate\s*$')
 $ruAt = $(if ($ruCall.Count -eq 1) { $ruCall[0].Index } else { -1 })
 Check 'release updates (source check): -Register runs once, outside the sandbox, after the new widget passed and before the final exit 0' ($ruAt -gt $iSrc.IndexOf('exit (Invoke-OutsideSandbox)') -and $ruAt -gt $iSrc.IndexOf('Remove-PreviousInstall $InstallDir $Package; $script:Kept = $null') -and $ruAt -gt $iSrc.LastIndexOf('Stop-Install (') -and $ruAt -lt $iSrc.LastIndexOf('Exit-Install 0') -and $iSrc.IndexOf('Remove-PreviousInstall $InstallDir $Package; $script:Kept = $null') -gt 0) "calls=$($ruCall.Count)"
 $unRu = [IO.File]::ReadAllText((Join-Path $Dir 'uninstall.ps1'))
-$unAt = $unRu.IndexOf("`nUnregister-ReleaseUpdate 'Claude usage widget'")
+$unAt = $unRu.IndexOf("`nUnregister-ReleaseUpdate 'Pantheon usage widget'")
 Check 'release updates (source check): uninstall turns the check off outside the sandbox, before deleting the files' ($unAt -gt $unRu.IndexOf('exit $code') -and $unAt -lt $unRu.IndexOf('# 3) files') -and $unRu.IndexOf('exit $code') -gt 0) "at=$unAt"
 # The shared top strip (shared\WidgetStrip.cs): embedded verbatim, compiles, 40 DIP at the top of the primary monitor
 Check 'Pill fits the 50px top strip @125% (<=48px)' ((Get-PillFitHeight 50 1.25) * 1.25 -le 48 -and (Get-PillFitHeight 50 1.25) -ge 24) (Get-PillFitHeight 50 1.25)
@@ -402,7 +219,7 @@ Check 'session box: no session running -> "No session" box, gray, 5-hour label' 
 $pastS = Get-IdleSessionSummary ([pscustomobject]@{ used = 40; window_seconds = 18000; resets_at = $nowP.AddMinutes(-5).ToString('o') }) $nowP
 Check 'session box: reset already passed -> "No session" box' ($null -ne $pastS -and $pastS.status -eq 'No session') ''
 Check 'session box: a running session keeps its real pace (no idle box)' ($null -eq (Get-IdleSessionSummary ([pscustomobject]@{ used = 40; window_seconds = 18000; resets_at = $nowP.AddHours(2).ToString('o') }) $nowP) -and $null -eq (Get-IdleSessionSummary $null $nowP)) ''
-$srcW = Get-Content -Raw -Encoding UTF8 (Join-Path $Dir 'claude-usage-widget.ps1')
+$srcW = Get-Content -Raw -Encoding UTF8 $Widget
 Check 'card falls back to the idle session box when the session has no pace' ($srcW -match 'Get-IdleSessionSummary \$d\.session') ''
 Check 'pace box: weekly box is labelled for the week' ($sm.label -eq 'Pace this week') $sm.label
 # 5-hour session box: 2.5 h of 5 gone, 90% used -> 36 %/h, runs out in 10/36 h (16.7 min), before the reset.
@@ -533,45 +350,6 @@ Check 'clear: pill over the tray chevron moves left of it' ((Get-ClearX 1445 114
 Check 'clear: pill already clear is not moved' ((Get-ClearX 900 1146 155 48 $tray $null) -eq 900) ''
 Check 'clear: Codex over the Claude pill moves left of it' ((Get-ClearX 1300 1146 155 48 $tray $anc) -eq (1378 - 8 - 155)) (Get-ClearX 1300 1146 155 48 $tray $anc)
 Check 'clear: other rows (vertical taskbar etc.) untouched' ((Get-ClearX 1445 100 155 48 $tray $anc) -eq 1445) ''
-
-# ---- /usage text fallback (collector, fake CLI printing Claude Code's /usage text)
-$usageTxt = Join-Path $Root 'usage.txt'
-[IO.File]::WriteAllText($usageTxt, "You are currently using your subscription`r`n`r`nCurrent session: 35% used - resets 11:39pm (America/Chicago)`r`nCurrent week (all models): 29% used - resets Dec 30, 6:59pm (America/Chicago)`r`nCurrent week (Fable): 2% used - resets Dec 30, 6:59pm (America/Chicago)`r`n`r`nWhat's contributing to your usage?`r`n")
-$fakeUsage = Join-Path $Root 'fake-claude-usage.cmd'
-[IO.File]::WriteAllText($fakeUsage, "@echo off`r`necho %*>>""$calls""`r`ntype ""$usageTxt""`r`n")
-Set-Creds $future
-Remove-Item $calls, (Join-Path $Root 'cache\collector-state.json') -Force -ErrorAction SilentlyContinue
-$off = Run @('-TestHttpStatus', '-2', '-Force') $cfg $fakeUsage
-Check '#34: offline (DNS/connect failure) -> CLI fallback not run, network error' ($off.diag -match 'cli=none' -and -not (Test-Path $calls) -and $off.json.error.code -eq 'network' -and $off.code -ge 2) $off.diag
-Remove-Item (Join-Path $Root 'cache\collector-state.json') -Force -ErrorAction SilentlyContinue
-$u = Run @('-TestHttpStatus', '429', '-Force') $cfg $fakeUsage
-Check '/usage fallback on 429: fresh reading from Claude Code, with notice' ($u.code -eq 0 -and $u.json.source -eq 'cli' -and $u.json.stale -eq $false -and $u.json.weekly.used -eq 29 -and $u.json.session.used -eq 35 -and $u.json.notice -match 'rate limiting') "$($u.diag) | $($u.json.notice)"
-Check '/usage fallback: per-model limit (Fable) kept as scoped weekly' (@($u.json.scoped).Count -eq 1 -and $u.json.scoped[0].name -eq 'Fable' -and $u.json.scoped[0].kind -eq 'weekly' -and $u.json.scoped[0].used -eq 2) ($u.json.scoped | ConvertTo-Json -Compress)
-$exp = [DateTime]::SpecifyKind((New-Object DateTime ((Get-Date).Year, 12, 30, 18, 59, 0)), 'Local').ToUniversalTime()
-if ($exp -lt (Get-Date).ToUniversalTime().AddDays(-2)) { $exp = $exp.AddYears(1) }
-Check '/usage fallback: reset "Dec 30, 6:59pm" read as local time' ($u.json.weekly.resets_at -eq $exp.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")) $u.json.weekly.resets_at
-$u2 = Run @('-TestHttpStatus', '429', '-Force') $cfg $fakeUsage
-Check '/usage fallback: reading reused for 3 min (CLI not run again)' ($u2.json.source -eq 'cli' -and $u2.diag -match 'cli=reused') $u2.diag
-Remove-Item (Join-Path $Root 'cache\collector-state.json') -Force
-$u3 = Run @('-TestHttpStatus', '503', '-Force', '-TestNowUnix', ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 400)) $cfg $fakeFail
-Check '/usage fallback: unreadable CLI output -> last reading shown stale' ($u3.code -eq 2 -and $u3.json.stale -eq $true -and $u3.diag -match 'cli=unparsed') $u3.diag
-# QA-04 regression: during a 5xx backoff the /usage fallback is used, like during a 429 backoff
-$q4a = Run @('-TestHttpStatus', '503', '-Force') $cfg $fakeUsage
-$q4 = Run @('-TestNowUnix', [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 100)) $cfg $fakeUsage   # cache expired, backoff still on
-Check 'QA-04: 5xx backoff -> reading from Claude Code /usage, not stale' ($q4.json.source -eq 'cli' -and $q4.json.stale -eq $false -and $q4.diag -match 'backoff' -and $q4.json.notice -match 'unavailable') "$($q4a.diag) || $($q4.diag) | $($q4.json.source)"
-$u4 = Run @('-TestHttpStatus', '429', '-Force', '-NoRenew') $cfg $fakeUsage
-Check '-NoRenew also disables the /usage fallback' ($u4.json.source -ne 'cli') $u4.diag
-# The real .claude.json often holds keys that differ only in case (project paths), which Windows PowerShell's
-# ConvertFrom-Json refuses: the account must still be known, so the reading is cached and the next poll has data.
-$dupHome = Join-Path $Root 'dup-home'; [void](New-Item -ItemType Directory -Path $dupHome -Force)
-Copy-Item (Join-Path $cfg '.credentials.json') $dupHome
-[IO.File]::WriteAllText((Join-Path $dupHome '.claude.json'), '{"projects":{"C:/Windows/System32":{},"C:/Windows/system32":{}},"oauthAccount":{"accountUuid":"fixture-acct-A","organizationUuid":"fixture-org"}}', $utf8)
-$keepCache = $cache; $cache = Join-Path $Root 'dup-cache\usage-cache.json'
-try {
-    $dp1 = Run @('-TestHttpStatus', '429', '-Force') $dupHome $fakeUsage
-    $dp2 = Run @('-TestHttpStatus', '429', '-Force') $dupHome $fakeFail   # CLI not run again within 3 min
-} finally { $cache = $keepCache }
-Check 'case-duplicate keys in .claude.json: reading cached, next poll still has data' ($dp1.json.source -eq 'cli' -and (Test-Path (Join-Path $Root 'dup-cache\usage-cache.json')) -and $dp2.json.source -eq 'cli' -and $dp2.json.weekly.used -eq 29) "$($dp1.diag) || $($dp2.diag)"
 
 # ---- settings
 $sd = ConvertTo-Settings $null 120
@@ -705,13 +483,6 @@ Check 'snooze: "until the weekly reset" = reset time; unknown reset -> not offer
 Check 'snooze: resume = 0' ((Get-SnoozeUntil 'off' $null $nowP) -eq 0) ''
 $sj2 = ConvertTo-Settings ('{"snooze_until":1795000000}' | ConvertFrom-Json) 60 $nowP
 Check 'snooze: saved end time survives a restart' ($sj2.snooze_until -eq 1795000000) $sj2.snooze_until
-# ---- sign in again
-$script:ProductKey = 'claude'
-$si = Find-SignInCli
-$expected = Test-Path (Join-Path $env:USERPROFILE '.local\bin\claude.exe')
-Check 'sign in: Claude uses the official CLI "auth login"' ((-not $expected) -or ($si.args -eq 'auth login' -and $si.exe -like '*claude.exe')) "$($si.exe) $($si.args)"
-$si2 = Invoke-IsolatedProfile { Find-SignInCli }
-Check '#52: sign in falls back to the desktop app''s bundled Claude Code (newest)' (($si2.args -eq 'auth login' -and $si2.exe -like '*2.1.10*claude.exe')) "$($si2.exe)"
 
 # ---- watchdog (#23): a widget that died or hung comes back; never after Exit, Start with Windows off or uninstall
 $src = [IO.File]::ReadAllText($Widget)
@@ -769,23 +540,8 @@ foreach ($sp in @('uninstall.ps1', 'install.ps1')) {
     }
 }
 
-# #35 regression: a collector's CLI timeout ends the CLI and every child it started (Claude and Codex collectors)
-foreach ($cp in @($Collector, (Join-Path (Split-Path $Dir) 'codex-usage-widget\codex-usage.ps1'))) {
-    $cAst = [System.Management.Automation.Language.Parser]::ParseFile($cp, [ref]$tok, [ref]$err)
-    foreach ($f in $cAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-TreeKill' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
-    $t3 = Start-Tree 90
-    Invoke-TreeKill $t3.root; Start-Sleep -Milliseconds 700
-    $alive3 = @(@($t3.root.Id) + $t3.kids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
-    Check ('#35: {0} timeout ends the CLI and its children' -f (Split-Path -Leaf $cp)) ($t3.kids.Count -ge 1 -and $alive3.Count -eq 0) "kids=$($t3.kids -join ',') alive=$($alive3 -join ',')"
-    foreach ($id in $t3.kids) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
-    Remove-Item function:Invoke-TreeKill -ErrorAction SilentlyContinue
-}
-
 # ---- QA bug hunt 2026-11-16 (#30, #31, #35, #37, #38): code paths that need Windows, checked in the source
-$colSrc = [IO.File]::ReadAllText($Collector)
-$cxSrc = [IO.File]::ReadAllText((Join-Path (Split-Path $Dir) 'codex-usage-widget\codex-usage.ps1'))
 $insSrc = [IO.File]::ReadAllText((Join-Path $Dir 'install.ps1')); $unSrc = [IO.File]::ReadAllText((Join-Path $Dir 'uninstall.ps1')); $wdSrc = [IO.File]::ReadAllText((Join-Path $Dir 'watchdog.ps1'))
-Check '#35: collectors end the whole CLI tree on timeout (taskkill /T)' ($colSrc -match 'Invoke-TreeKill \$p' -and $colSrc -match '/T /F /PID' -and $cxSrc -match 'WaitForExit\(3000\)\) \{ Invoke-TreeKill \$p' -and $cxSrc -match '/T /F /PID') ''
 Check '#35 (source check: WPF timer wiring): widget tick error stops the collector tree (Reset-Refresh)' ($src -match '(?s)function Reset-Refresh \{.*?Stop-ProcessTree' -and $src -match 'catch \{[^}]*Reset-Refresh') ''
 Check '#35: watchdog replace ends each widget tree' ($wdSrc -match '/T /F /PID') ''
 Check '#37 (source check: WPF event wiring): lost mouse capture ends a drag (LostMouseCapture -> Complete-Drag)' ($src -match '(?s)add_LostMouseCapture\(\{.*?Complete-Drag') ''
@@ -794,15 +550,15 @@ Check '#31: uninstaller task may start on battery' ($unSrc -match 'Register-Sche
 # #38 regression: a failed process query never starts a second widget
 foreach ($f in $wdAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Invoke-Watchdog', 'Write-WatchdogLog' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
 $saveAppDir = $script:AppDir; $saveLad = $env:LOCALAPPDATA
-$wdLad = Join-Path $Root 'wd-lad'; [void](New-Item -ItemType Directory -Path (Join-Path $wdLad 'ClaudeUsageWidget') -Force)
-[IO.File]::WriteAllText((Join-Path $wdLad 'ClaudeUsageWidget\claude-usage-widget.ps1'), '#', $utf8)
-$script:AppName = 'ClaudeUsageWidget'; $script:WidgetFile = 'claude-usage-widget.ps1'; $script:ProductName = 'Claude'; $script:StaleSeconds = 180
+$wdLad = Join-Path $Root 'wd-lad'; [void](New-Item -ItemType Directory -Path (Join-Path $wdLad 'PantheonWidget') -Force)
+[IO.File]::WriteAllText((Join-Path $wdLad 'PantheonWidget\pantheon-widget.ps1'), '#', $utf8)
+$script:AppName = 'PantheonWidget'; $script:WidgetFile = 'pantheon-widget.ps1'; $script:ProductName = 'Pantheon'; $script:StaleSeconds = 180
 $script:WdStarts = 0
 function Get-CimInstance { throw 'WMI is not available (simulated)' }
 function Start-Process { $script:WdStarts++ }
 try { $env:LOCALAPPDATA = $wdLad; Invoke-Watchdog } finally { $env:LOCALAPPDATA = $saveLad; Remove-Item function:Get-CimInstance, function:Start-Process; $script:AppDir = $saveAppDir }
-$wdLog = Join-Path $wdLad 'ClaudeUsageWidget\watchdog.log'
-Check '#38: watchdog process query failed -> no start, logged, no state change' ($script:WdStarts -eq 0 -and (Test-Path $wdLog) -and ([IO.File]::ReadAllText($wdLog) -match 'skipped this check') -and -not (Test-Path (Join-Path $wdLad 'ClaudeUsageWidget\watchdog-state'))) "starts=$($script:WdStarts)"
+$wdLog = Join-Path $wdLad 'PantheonWidget\watchdog.log'
+Check '#38: watchdog process query failed -> no start, logged, no state change' ($script:WdStarts -eq 0 -and (Test-Path $wdLog) -and ([IO.File]::ReadAllText($wdLog) -match 'skipped this check') -and -not (Test-Path (Join-Path $wdLad 'PantheonWidget\watchdog-state'))) "starts=$($script:WdStarts)"
 
 # ---- pills stay visible over shell overlays (#24)
 foreach ($fn in 'Initialize-Native') { foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) } }
@@ -819,9 +575,9 @@ $inR = New-Object UsageWidget.RECT; $inR.Left = 1100; $inR.Top = 400; $inR.Right
 Check 'pinned card: a click outside the pills and the card closes it' ([UsageWidget.Native]::ClickClosesCard(200, 300, [UsageWidget.RECT[]]@($pillR, $inR), $false)) ''
 Check 'pinned card: a click on a pill or the card keeps it; while the menu is open or just closed none counts' (-not [UsageWidget.Native]::ClickClosesCard(1200, 840, [UsageWidget.RECT[]]@($pillR, $inR), $false) -and -not [UsageWidget.Native]::ClickClosesCard(1200, 500, [UsageWidget.RECT[]]@($pillR, $inR), $false) -and -not [UsageWidget.Native]::ClickClosesCard(200, 300, [UsageWidget.RECT[]]@($pillR, $inR), $true)) ''
 # The card opens and closes on a click only (owner request 2026-12-06): no pill opens it on hover, and an open card
-# never closes by itself; checked in all 3 widgets' sources.
-$clickOnly = @(foreach ($w in 'claude', 'codex', 'antigravity') { $t = Get-Content -Raw -Encoding UTF8 (Join-Path (Split-Path $Dir) "$w-usage-widget\$w-usage-widget.ps1"); ($t -notmatch 'Show-Card \(Get-PillBySender') -and ($t -notmatch 'HideTimer') -and ($t -notmatch 'LastPillHover') -and ($t -match 'CardPinned -and \$script:CardOwner -eq \$pp\) \{ \$script:CardPinned = \$false; Hide-Card \}') })
-Check 'click only: hovering a pill never opens the card, a 2nd click on it closes it, and it never closes by itself (all 3 widgets)' (($clickOnly -contains $false) -eq $false -and $clickOnly.Count -eq 3) ''
+# never closes by itself; checked in the widget's source.
+$clickOnly = @(foreach ($w in @($Widget)) { $t = Get-Content -Raw -Encoding UTF8 $w; ($t -notmatch 'Show-Card \(Get-PillBySender') -and ($t -notmatch 'HideTimer') -and ($t -notmatch 'LastPillHover') -and ($t -match 'CardPinned -and \$script:CardOwner -eq \$pp\) \{ \$script:CardPinned = \$false; Hide-Card \}') })
+Check 'click only: hovering a pill never opens the card, a 2nd click on it closes it, and it never closes by itself' (($clickOnly -contains $false) -eq $false -and $clickOnly.Count -eq 1) ''
 # Strip version 2 placement: managed (main pill on a version 2 strip) -> Strip.Keep, never its own slot code;
 # otherwise the old placement. Get-KeptPosition and Get-TargetPosition are stubs here (no live strip is touched).
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-PillSpot', 'Test-PillManaged' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
@@ -843,8 +599,7 @@ $upSrc = ($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language
 Check 'strip v2: the main pill joins with its product id, leaves otherwise; managed it is only raised (NOMOVE), never moved to its own slot' ($upSrc -match 'Strip\]::Join\(\$P\.Hwnd, \$script:ProductKey\) \} else \{ \[SolarityWidgets\.Strip\]::Leave\(\$P\.Hwnd\)' -and $upSrc -match '\$t = Get-PillSpot \$P \$w \$h' -and $upSrc -match 'SetWindowPos\(\$P\.Hwnd, \[IntPtr\]\(-1\), 0, 0, 0, 0, 0x13\)') ''
 Check 'strip v2: a drag tells the host (Dragging), a managed drop saves the order (Dropped) and no position' ($upSrc -match 'pill\.Managed\) \{ \[SolarityWidgets\.Strip\]::Dragging\(' -and $upSrc -match '(?s)if \(\$P\.Managed\) \{\s+\[SolarityWidgets\.Strip\]::Dropped\(\$P\.Hwnd\).*?return\s+\}\s+\$r = Get-WinRect \$P\.Hwnd\s+\$script:Settings\.placement = ''manual''') ''
 Check 'strip v2: a removed pill and Exit leave the host''s layout' ($upSrc -match 'Remove-Pill[\s\S]*Strip\]::Leave\(\$P\.Hwnd\)' -and $upSrc -match 'foreach \(\$p in @\(\$script:Pills\)\) \{ try \{ \[SolarityWidgets\.Strip\]::Leave\(\$p\.Hwnd\)') ''
-$syncSrc = [IO.File]::ReadAllText((Join-Path (Split-Path $Dir) 'tools\sync.ps1'))
-Check 'strip v2: the 3 widgets join as claude, codex and antigravity (their ProductKey)' ($src1 -match "\`$script:ProductKey\s+=\s+'claude'" -and $syncSrc -match "\`$script:ProductKey\s+=\s+'codex'" -and $syncSrc -match "\`$script:ProductKey\s+=\s+'antigravity'") ''
+Check 'strip v2: the widget joins as pantheon (its ProductKey)' ($src1 -match "\`$script:ProductKey\s+=\s+'pantheon'") ''
 
 # ---- no reading: the pill says why and that it retries, never a bare "unavailable"
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-NoReadingText' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
@@ -904,52 +659,48 @@ $saveLad = $env:LOCALAPPDATA
 try { $env:LOCALAPPDATA = $rdLad; $rdText = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdOut --scales 100,125 2>&1; $rdExit = $LASTEXITCODE } finally { $env:LOCALAPPDATA = $saveLad }
 $rdPngs = @(Get-ChildItem -Path $rdOut -Filter *.png -ErrorAction SilentlyContinue)
 $rdTxt = $(if (Test-Path (Join-Path $rdOut 'render.txt')) { (Get-Content (Join-Path $rdOut 'render.txt') -Raw).Trim() } else { '' })
-Check '--render --scales 100,125: 76 PNGs (pill x3 scales and card x2 scales per fixture, plus the menu x2 scales, both themes) and render.txt' ($rdExit -eq 0 -and $rdPngs.Count -eq 76 -and $rdTxt -eq '76 images') "exit=$rdExit pngs=$($rdPngs.Count) txt=$rdTxt $rdText"
+Check '--render --scales 100,125: 46 PNGs (pill x3 scales and card x2 scales per fixture, plus the menu x2 scales, both themes) and render.txt' ($rdExit -eq 0 -and $rdPngs.Count -eq 46 -and $rdTxt -eq '46 images') "exit=$rdExit pngs=$($rdPngs.Count) txt=$rdTxt $($rdText -join ' ')"
 Check '--render: the menu renders in both themes (menu-dark-125.png, menu-light-100.png)' ((Test-Path (Join-Path $rdOut 'menu-dark-125.png')) -and (Test-Path (Join-Path $rdOut 'menu-light-100.png'))) ''
 $brXaml = [regex]::Match($src1, '(?s)<MenuItem x:Name="MenuAbout".*?<MenuItem x:Name="MenuExit"').Value
 Check 'brand: the menu has "by Solarity AI" right before Exit, opening https://solarityai.com' ($brXaml -match 'x:Name="MenuBrand"' -and $src1 -match "(?m)^\`$script:BrandUrl\s*=\s*'https://solarityai\.com'" -and $src1 -match "\`$m\.MenuBrand\.add_Click\(\{ try \{ Start-Process \`$script:BrandUrl" -and $src1 -match "'by Solarity AI ' \+ \[char\]0x00B7 \+ ' solarityai\.com'") ''
 Add-Type -AssemblyName System.Drawing
 $rdDims = @{}
-foreach ($n in 'pill-dark-sample-100.png', 'pill-light-heavy-200.png', 'card-dark-details-125.png', 'card-light-sample-100.png', 'pill-dark-compact-100.png') {
+foreach ($n in 'pill-dark-sample-100.png', 'pill-light-sample-200.png', 'card-dark-details-125.png', 'card-light-sample-100.png') {
     $pth = Join-Path $rdOut $n
     if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $rdDims[$n] = @($im.Width, $im.Height) } finally { $im.Dispose() } }
 }
-$okDims = $rdDims.Count -eq 5 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-light-sample-100.png'][0] - 40 -eq 1536 -and $rdDims['card-light-sample-100.png'][1] - 40 -eq 872 -and $rdDims['card-dark-details-125.png'][0] -in 1969, 1970, 1971 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
-Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1536 x 872 DIP at 100% (the whole 1536x872 work area; the PNG adds 28 shadow + 12 wallpaper) and 1970 px at 125%, compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
+$okDims = $rdDims.Count -eq 4 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-sample-200.png'][1] -eq 96 -and $rdDims['card-light-sample-100.png'][0] - 40 -eq 1536 -and $rdDims['card-light-sample-100.png'][1] - 40 -eq 872 -and $rdDims['card-dark-details-125.png'][0] -in 1969, 1970, 1971
+Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1536 x 872 DIP at 100% (the whole 1536x872 work area; the PNG adds 28 shadow + 12 wallpaper) and 1970 px at 125%' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
 $rdSizes = $(if (Test-Path (Join-Path $rdOut 'card-sizes.txt')) { @(Get-Content (Join-Path $rdOut 'card-sizes.txt')) } else { @() })
-Check '--render: card-sizes.txt lists 16 cards, every one exactly 1536 x 872 DIP (short and long content alike), none clipped' ($rdSizes.Count -eq 16 -and @($rdSizes | Where-Object { $_ -match ': 1536 x 872 DIP,' }).Count -eq 16 -and @($rdSizes | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) ($rdSizes -join '; ')
+$rdData = @($rdSizes | Where-Object { $_ -notmatch '^card-\w+-signin:' })
+Check '--render: card-sizes.txt lists 8 cards; the 6 with readings are exactly 1536 x 872 DIP (short and long content alike); none clipped' ($rdSizes.Count -eq 8 -and $rdData.Count -eq 6 -and @($rdData | Where-Object { $_ -match ': 1536 x 872 DIP,' }).Count -eq 6 -and @($rdSizes | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) ($rdSizes -join '; ')
 $rdWide = Join-Path $Root 'render-wide'
 try { $env:LOCALAPPDATA = $rdLad; [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdWide --monitor 2560x1440 --work-area 2560x1352 --scales 100,150 2>&1) } finally { $env:LOCALAPPDATA = $saveLad }
 $rdW = @(Get-Content (Join-Path $rdWide 'card-sizes.txt') -ErrorAction SilentlyContinue)
 $rdWpx = @(foreach ($n in 'card-dark-sample-100.png', 'card-dark-sample-150.png') { $pth = Join-Path $rdWide $n; $(if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $im.Width } finally { $im.Dispose() } } else { 0 }) })
-Check '--render --monitor 2560x1440 --scales 100,150: 2560 x 1352 DIP (the work area) on all 16 cards, 2 columns, 3900 px at 150%, none clipped' ((Test-Path (Join-Path $rdWide 'card-light-stale-100.png')) -and $rdWpx[0] - 40 -in 2560, 2561 -and $rdWpx[1] -in 3899, 3900, 3901 -and @($rdW | Where-Object { $_ -match '2560 x 1352 DIP, 2 column' }).Count -eq 16 -and @($rdW | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) "px=$($rdWpx -join ','); $($rdW -join '; ')"
+Check '--render --monitor 2560x1440 --scales 100,150: 2560 x 1352 DIP (the work area) on the 6 cards with readings, 2 columns, 3900 px at 150%, none clipped' ($rdWpx[0] - 40 -in 2560, 2561 -and $rdWpx[1] -in 3899, 3900, 3901 -and @($rdW | Where-Object { $_ -match '2560 x 1352 DIP, 2 column' }).Count -eq 6 -and @($rdW | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) "px=$($rdWpx -join ','); $($rdW -join '; ')"
 # Pace breakdown: a blank line between rows (the next row starts at least 1.8 lines below the previous row's last
-# line), still shown on the laptop card for the fixtures that have one, and no text cut with an ellipsis.
+# line), still shown on the laptop card for the fixture that has one, and no text cut with an ellipsis.
 $rdAll = @($rdSizes) + @($rdW)
 $rdGapBad = @($rdAll | Where-Object { $_ -match 'closest ([\d.]+) x line height' -and [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) -lt 1.8 })
 $rdGapN = @($rdAll | Where-Object { $_ -match 'closest [\d.]+ x line height' }).Count
-Check '--render: pace breakdown rows 1 blank line apart (>= 1.8 x line height top to top) at 1536x960 and 2560x1440' ($rdAll.Count -eq 32 -and $rdGapN -ge 16 -and $rdGapBad.Count -eq 0) "rows checked on $rdGapN cards; bad: $($rdGapBad -join '; ')"
-$rdShown = @(foreach ($k in 'sample', 'heavy', 'details', 'snoozed') { foreach ($th in 'dark', 'light') { @($rdSizes | Where-Object { $_ -match "^card-$th-$k`: .*pace rows ([2-9]|\d\d)" }).Count } })
-Check 'TC-280 --render: the laptop card (1536x960, 768 DIP tall) still shows the pace breakdown for sample, heavy, details and snoozed (the chart gives way first)' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
+Check '--render: pace breakdown rows 1 blank line apart (>= 1.8 x line height top to top) at 1536x960 and 2560x1440' ($rdAll.Count -eq 16 -and $rdGapN -ge 4 -and $rdGapBad.Count -eq 0) "rows checked on $rdGapN cards; bad: $($rdGapBad -join '; ')"
+$rdShown = @(foreach ($th in 'dark', 'light') { @($rdSizes | Where-Object { $_ -match "^card-$th-details`: .*pace rows ([2-9]|\d\d)" }).Count })
+Check 'TC-280 --render: the laptop card (1536x960) still shows the pace breakdown for the details fixture in both themes' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
 $rdTrim = @($rdAll | Where-Object { $_ -match 'TRIMMED' })
 Check '--render: no text on the card cut with an ellipsis at 1536x960 or 2560x1440' ($rdTrim.Count -eq 0) ($rdTrim -join '; ')
-# The big share-used number: WPF draws nothing above 48 px in Display text mode, so the 56 px hero must use Ideal;
-# count its colour (the sample's green, 42% used) in the card's top band, above the progress bars.
-Add-Type -AssemblyName System.Drawing
-$rdHeroBmp = [Drawing.Bitmap]::FromFile((Join-Path $rdOut 'card-dark-sample-100.png')); $rdHeroInk = 0
-try { for ($y = 40; $y -lt 170; $y++) { for ($x = 20; $x -lt 400; $x++) { $c = $rdHeroBmp.GetPixel($x, $y); if ([Math]::Abs($c.R - 0x34) -lt 25 -and [Math]::Abs($c.G - 0xD3) -lt 25 -and [Math]::Abs($c.B - 0x99) -lt 25) { $rdHeroInk++ } } } } finally { $rdHeroBmp.Dispose() }
-Check '--render: the big share-used number is drawn on the card (hero colour in its top band)' ($rdHeroInk -ge 300) "hero pixels=$rdHeroInk"
-# No pink, magenta or rose anywhere (the owner's rule): every colour in the widget and the GNOME palette has a hue
+# No pink, magenta or rose anywhere (the owner's rule): every colour in the widget and its Pantheon view has a hue
 # outside 285-355 degrees, or is nearly grey (saturation 0.2 or less). #FF8FA3, #BE123C and #F43F5E count as pink.
 $pinkOf = { param($h) $c = [Drawing.ColorTranslator]::FromHtml('#' + $h.Substring($h.Length - 6)); $c.GetSaturation() -gt 0.2 -and $c.GetHue() -ge 285 -and $c.GetHue() -lt 355 }
-$pinkSrc = $src1 + (Get-Content (Join-Path (Split-Path -Parent $Dir) 'linux\gnome-extension\aiusage@solarity-ai\model.js') -Raw)
+$pinkSrc = $src1 + (Get-Content (Join-Path $Dir 'pantheon-view.ps1') -Raw)
 $pinkHits = @([regex]::Matches($pinkSrc, "#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}(?![0-9A-Fa-f])") | ForEach-Object { $_.Value } | Sort-Object -Unique | Where-Object { & $pinkOf $_ })
-Check 'no pink, magenta or rose colour in the widget or the GNOME palette (the samples #FF8FA3 and #BE123C are caught)' ($pinkHits.Count -eq 0 -and (& $pinkOf '#FF8FA3') -and (& $pinkOf '#BE123C')) ($pinkHits -join ', ')
+Check 'no pink, magenta or rose colour in the widget or its Pantheon view (the samples #FF8FA3 and #BE123C are caught)' ($pinkHits.Count -eq 0 -and (& $pinkOf '#FF8FA3') -and (& $pinkOf '#BE123C')) ($pinkHits -join ', ')
 Check '--render: nothing written to the widget folder in LOCALAPPDATA' (@(Get-ChildItem -Path $rdLad -Force).Count -eq 0) ''
 
 # ---- --probe: 1 collector run with its diagnostics, as JSON
 $pbDir = Join-Path $Root 'probe'; [void](New-Item -ItemType Directory -Path $pbDir -Force)
-Copy-Item -LiteralPath $Widget -Destination (Join-Path $pbDir 'claude-usage-widget.ps1')
+Copy-Item -LiteralPath $Widget -Destination (Join-Path $pbDir 'pantheon-widget.ps1')
+foreach ($helper in 'pantheon-view.ps1', 'pantheon-alerts.ps1') { Copy-Item -LiteralPath (Join-Path $Dir $helper) -Destination $pbDir }
 $fakeCollector = @'
 param([switch]$Force, [switch]$Diagnostics)
 $r = (Get-Date).ToUniversalTime().AddDays(2).ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -959,19 +710,19 @@ $r = (Get-Date).ToUniversalTime().AddDays(2).ToString('yyyy-MM-ddTHH:mm:ssZ')
 if ($Diagnostics) { [Console]::Error.WriteLine('diag: http_calls=1 cache=miss source=live status=ok exit=0') }
 exit ([int]$env:PROBE_FAKE_EXIT)
 '@
-[IO.File]::WriteAllText((Join-Path $pbDir 'claude-usage.ps1'), $fakeCollector, (New-Object Text.UTF8Encoding($true)))
-$pbLad = Join-Path $Root 'probe-lad'; [void](New-Item -ItemType Directory -Path (Join-Path $pbLad 'ClaudeUsageWidget') -Force)
-[IO.File]::WriteAllText((Join-Path $pbLad 'ClaudeUsageWidget\settings.json'), '{"poll":', $utf8)
+[IO.File]::WriteAllText((Join-Path $pbDir 'pantheon-usage.ps1'), $fakeCollector, (New-Object Text.UTF8Encoding($true)))
+$pbLad = Join-Path $Root 'probe-lad'; [void](New-Item -ItemType Directory -Path (Join-Path $pbLad 'PantheonWidget') -Force)
+[IO.File]::WriteAllText((Join-Path $pbLad 'PantheonWidget\settings.json'), '{"poll":', $utf8)
 $pbOut = Join-Path $pbDir 'probe.json'
 try {
     $env:LOCALAPPDATA = $pbLad; $env:PROBE_FAKE_EXIT = '0'
-    [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $pbDir 'claude-usage-widget.ps1') --probe $pbOut 2>&1); $pbExit = $LASTEXITCODE
+    [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $pbDir 'pantheon-widget.ps1') --probe $pbOut 2>&1); $pbExit = $LASTEXITCODE
     $env:PROBE_FAKE_EXIT = '3'
-    $pbStdout = (& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $pbDir 'claude-usage-widget.ps1') --probe 2>&1) -join "`n"; $pbExit2 = $LASTEXITCODE
+    $pbStdout = (& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $pbDir 'pantheon-widget.ps1') --probe 2>&1) -join "`n"; $pbExit2 = $LASTEXITCODE
 } finally { $env:LOCALAPPDATA = $saveLad; Remove-Item Env:\PROBE_FAKE_EXIT -ErrorAction SilentlyContinue }
 $pb = $null; try { $pb = Get-Content $pbOut -Raw | ConvertFrom-Json } catch { }
-Check '--probe: reading, exit code, time, diag: and warn: lines in the JSON, exit 0' ($pbExit -eq 0 -and $null -ne $pb -and $pb.product -eq 'claude' -and $pb.collector_exit -eq 0 -and $null -ne $pb.collector_seconds -and $pb.weekly.used -eq 42 -and $pb.weekly.resets_in_seconds -gt 0 -and $pb.diagnostics.http_calls -eq '1' -and @($pb.warnings).Count -eq 1 -and $pb.status -eq 'ok') "exit=$pbExit json=$(if ($pb) { ($pb | ConvertTo-Json -Compress -Depth 4).Substring(0, 200) })"
-Check '--probe: a broken settings.json is reported, never renamed' ($null -ne $pb -and $pb.settings_error -match 'could not be read' -and -not (Test-Path (Join-Path $pbLad 'ClaudeUsageWidget\settings.json.corrupt'))) "$($pb.settings_error)"
+Check '--probe: reading, exit code, time, diag: and warn: lines in the JSON, exit 0' ($pbExit -eq 0 -and $null -ne $pb -and $pb.product -eq 'pantheon' -and $pb.collector_exit -eq 0 -and $null -ne $pb.collector_seconds -and $pb.weekly.used -eq 42 -and $pb.weekly.resets_in_seconds -gt 0 -and $pb.diagnostics.http_calls -eq '1' -and @($pb.warnings).Count -eq 1 -and $pb.status -eq 'ok') "exit=$pbExit json=$(if ($pb) { ($pb | ConvertTo-Json -Compress -Depth 4).Substring(0, 200) })"
+Check '--probe: a broken settings.json is reported, never renamed' ($null -ne $pb -and $pb.settings_error -match 'could not be read' -and -not (Test-Path (Join-Path $pbLad 'PantheonWidget\settings.json.corrupt'))) "$($pb.settings_error)"
 Check '--probe: a failed collector exits 5 and the report goes to stdout without a file' ($pbExit2 -eq 5 -and $pbStdout -match '"collector_exit":\s*3') "exit=$pbExit2"
 
 # ---- start-up smoke: the real widget starts as install.ps1 starts it, logs "started v" and stays running.
@@ -979,16 +730,17 @@ Check '--probe: a failed collector exits 5 and the report goes to stdout without
 # function tests and --render never run Start-Widget. Own app name (mutex, folder) so an installed widget can't
 # collide, the fake collector from --probe, a fake LOCALAPPDATA.
 $suDir = Join-Path $Root 'startup'; [void](New-Item -ItemType Directory -Path $suDir -Force)
-$suSrc = [IO.File]::ReadAllText($Widget) -replace "(?m)^(\`$script:AppName\s*=\s*)'[^']+'", "`$1'ClaudeUsageWidgetSmokeTest'"
-[IO.File]::WriteAllText((Join-Path $suDir 'claude-usage-widget.ps1'), $suSrc, (New-Object Text.UTF8Encoding($true)))
-[IO.File]::WriteAllText((Join-Path $suDir 'claude-usage.ps1'), $fakeCollector, (New-Object Text.UTF8Encoding($true)))
+$suSrc = [IO.File]::ReadAllText($Widget) -replace "(?m)^(\`$script:AppName\s*=\s*)'[^']+'", "`$1'PantheonWidgetSmokeTest'"
+[IO.File]::WriteAllText((Join-Path $suDir 'pantheon-widget.ps1'), $suSrc, (New-Object Text.UTF8Encoding($true)))
+[IO.File]::WriteAllText((Join-Path $suDir 'pantheon-usage.ps1'), $fakeCollector, (New-Object Text.UTF8Encoding($true)))
+foreach ($helper in 'pantheon-view.ps1', 'pantheon-alerts.ps1') { Copy-Item -LiteralPath (Join-Path $Dir $helper) -Destination $suDir }
 $suLad = Join-Path $Root 'startup-lad'; [void](New-Item -ItemType Directory -Path $suLad -Force)
-$suLog = Join-Path $suLad 'ClaudeUsageWidgetSmokeTest\widget.log'
+$suLog = Join-Path $suLad 'PantheonWidgetSmokeTest\widget.log'
 $suProc = $null; $suStarted = $false; $suAlive = $false; $suLines = ''
 try {
     $env:LOCALAPPDATA = $suLad; $env:PROBE_FAKE_EXIT = '0'
     $suProc = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -PassThru -WorkingDirectory $suDir -ArgumentList @(
-        '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f (Join-Path $suDir 'claude-usage-widget.ps1')))
+        '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f (Join-Path $suDir 'pantheon-widget.ps1')))
     $env:LOCALAPPDATA = $saveLad; Remove-Item Env:\PROBE_FAKE_EXIT -ErrorAction SilentlyContinue
     $suDeadline = [DateTime]::UtcNow.AddSeconds(45)
     while ([DateTime]::UtcNow -lt $suDeadline -and -not $suProc.HasExited) {
