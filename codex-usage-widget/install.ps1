@@ -246,7 +246,7 @@ function Register-ReleaseUpdate {
     $ErrorActionPreference = 'Continue'   # the updater's messages on stderr must not stop the installer
     try {
         $out = @(& $PsExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $updater -Register -Widget 'Codex usage widget' `
-            -Repo 'Solarity-AI/ai-weekly-usage-widgets' -Asset 'codex-usage-widget.zip' -Installer 'codex-usage-widget\install.ps1' -SourceDir $SourceDir 2>&1)
+            -Repo 'Solarity-AI/pantheon-ai-weekly-usage-widgets' -Asset 'codex-usage-widget.zip' -Installer 'codex-usage-widget\install.ps1' -SourceDir $SourceDir 2>&1)
         $code = $LASTEXITCODE
     } catch { $out = @($_.Exception.Message); $code = 1 }
     if ($code -eq 0) { Write-Ok 'Daily release check at 00:00 is on (task "Codex usage widget release update")'; return }

@@ -21,11 +21,11 @@ Codex and Antigravity are Windows-only for now; the GNOME top-bar extension cove
 Run these in Terminal (`git` comes with the Command Line Tools):
 
 ```bash
-git clone https://github.com/Solarity-AI/ai-weekly-usage-widgets.git
+git clone https://github.com/Solarity-AI/pantheon-ai-weekly-usage-widgets.git
 ```
 
 ```bash
-cd ai-weekly-usage-widgets
+cd pantheon-ai-weekly-usage-widgets
 ```
 
 ```bash
@@ -43,7 +43,7 @@ The first reading may make macOS ask whether `security` may read `Claude Code-cr
 
 ## Update
 
-From the `ai-weekly-usage-widgets` folder:
+From the `pantheon-ai-weekly-usage-widgets` folder:
 
 ```bash
 git pull
