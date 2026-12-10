@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.17.0 (2026-12-10)
+
 **Added (Windows):** Pantheon's taskbar pill shows a small bar under each weekly share, filled to that share in its colour, and the overview has a Resets column with each seat's weekly reset time ("Fri 09:51"), which no longer repeats in the row's sub-line.
 
 ## 1.16.0 (2026-12-10)
