@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Changed (Windows):** Pantheon takes the system stats widget's look: a gradient capsule and card with a thin rainbow rim, each account in its own hue, a bold weekly share that leads each pill cell, and a 4-column overview (Account, Weekly, 5-hour, Score) whose rows fold the machine, pace, reset and last read into 1 sub-line.
+
 ## 1.13.0 (2026-12-09)
 
 **Fixed (Windows):** when Olympus refuses Pantheon's token, the card says so and offers *Add Olympus token*, instead of blaming the connection.

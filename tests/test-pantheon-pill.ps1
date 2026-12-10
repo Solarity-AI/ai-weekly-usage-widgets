@@ -48,8 +48,19 @@
     [array]::Reverse($rows)
     $refreshed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
     Check 'unchanged readings keep their order when collection order reverses' (($refreshed.label -join ' ') -eq $labels) ($refreshed.label -join ' ')
+    $hueOf = @{}; foreach ($m in $refreshed) { $hueOf[$m.label] = $m.hue }
+    Check 'each account label has an HW hue' (@($refreshed | Where-Object { $_.hue -notin $script:PantheonHues }).Count -eq 0) ($refreshed.hue -join ' ')
     ($rows | Where-Object { $_.seatId -eq 'atlas' }).weekly = 97
     $changed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
     Check 'updated usage moves the account while preserving its abbreviation' (($changed.label -join ' ') -eq 'AT HY AR ATM OR ELM OLD') ($changed.label -join ' ')
+    Check 'updated usage keeps each account''s hue' (@($changed | Where-Object { $hueOf[$_.label] -ne $_.hue }).Count -eq 0) ($changed.hue -join ' ')
+    $pv = New-PillVisual; $script:Pills = @($pv); $script:Settings = @{compact=$false}
+    Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
+    $first = $pv.UI.PillContent.Children[0].Child.Child
+    Check 'pill cells lead with a bold 20 DIP weekly share under the account label in its hue' (
+        $first.Children[1].FontSize -eq 20 -and $first.Children[1].FontWeight -eq [Windows.FontWeights]::Bold -and
+        [string]$first.Children[0].Foreground -eq ('#FF' + $script:PillState.metrics[0].hue.TrimStart('#')) -and
+        $pv.UI.Pill.BorderBrush.GradientStops.Count -eq 7) "$($first.Children[1].FontSize) $($first.Children[0].Foreground)"
+    $pv.Win.Close()
     $script:Pills = @()
 }

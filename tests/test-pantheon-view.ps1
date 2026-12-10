@@ -75,36 +75,59 @@ foreach ($width in 360, 1536, 2560) {
         } else {
             $list = $script:UI.PantheonScroll.Content
             $headers = ($list.Children[0].Children | ForEach-Object { $_.Text }) -join '|'
-            Check "8 requested columns at $width px" ($headers -eq 'Account|Machine / seat|Weekly %|Score|5-hour %|Pace|Weekly reset|Last read') $headers
+            Check "4 columns (detail folded into each row's sub-line) at $width px" ($headers -eq 'ACCOUNT|WEEKLY|5-HOUR|SCORE') $headers
             $buttons = @($list.Children | Where-Object { $_ -is [Windows.Controls.Button] })
+            $cell = { param($Row, [string]$Name) [Windows.LogicalTreeHelper]::FindLogicalNode($Row, $Name) }
             $savedRow = ($buttons | Where-Object Tag -eq 'row-0').Content
             $zeroRow = ($buttons | Where-Object Tag -eq 'row-3').Content
             $endedRow = ($buttons | Where-Object Tag -eq 'row-1').Content
             $sessionRow = ($buttons | Where-Object Tag -eq 'row-2').Content
             Check "a redraw expires each window independently at $width px" (
-                $endedRow.Children[2].Text -eq '—' -and $endedRow.Children[4].Text -eq '—' -and
-                $sessionRow.Children[2].Text -eq '58%' -and $sessionRow.Children[4].Text -eq '—' -and
-                $expiredWeek.weekly -eq 78 -and $expiredSession.fiveHour -eq 9) $sessionRow.Children[2].Text
+                (& $cell $endedRow 'Weekly').Text -eq '—' -and (& $cell $endedRow 'Session').Text -eq '—' -and
+                (& $cell $sessionRow 'Weekly').Text -eq '58%' -and (& $cell $sessionRow 'Session').Text -eq '—' -and
+                $expiredWeek.weekly -eq 78 -and $expiredSession.fiveHour -eq 9) (& $cell $sessionRow 'Weekly').Text
+            $savedDetail = ((@((& $cell $savedRow 'Detail').Inlines) | ForEach-Object { $_.Text }) -join '').Replace([string][char]0x00A0, ' ')
             Check "saved weekly percentage keeps its age and omits pace at $width px" (
-                $savedRow.Children[2].Text -eq '87%' -and $savedRow.Children[2].Foreground -eq $theme.orangeChipB -and
-                $savedRow.Children[5].Text -eq '—' -and $savedRow.Children[7].Text -eq 'Saved · 2h 0m ago') $savedRow.Children[7].Text
+                (& $cell $savedRow 'Weekly').Text -eq '87%' -and (& $cell $savedRow 'Weekly').Foreground -eq $theme.orangeChipB -and
+                $savedDetail -like 'Studio · resets * · saved reading from 2h 0m ago' -and $savedDetail -notmatch 'pace|fast|close') $savedDetail
+            $freshDetail = & $cell $zeroRow 'Detail'
+            $freshText = ((@($freshDetail.Inlines) | ForEach-Object { $_.Text }) -join '').Replace([string][char]0x00A0, ' ')
+            $paceRun = @($freshDetail.Inlines | Where-Object { $_.Text -eq 'On pace' })
+            Check "a fresh row's sub-line holds machine, pace in its status colour, reset and age at $width px" (
+                $freshText -like 'Studio · On pace · resets * · read 4m ago' -and $paceRun.Count -eq 1 -and
+                $paceRun[0].Foreground -eq $theme.greenChipB) $freshText
             Check "missing and zero 5-hour readings stay distinct at $width px" (
-                $savedRow.Children[4].Text -eq '—' -and $zeroRow.Children[4].Text -eq '0%' -and
-                $zeroRow.Children[4].Foreground -eq $theme.greenChipB) $zeroRow.Children[4].Text
-            $poolRows = @($buttons | Where-Object { $_.Content.Children[0].Text -like 'Hyperion*' })
+                (& $cell $savedRow 'Session').Text -eq '—' -and (& $cell $zeroRow 'Session').Text -eq '0%' -and
+                (& $cell $zeroRow 'Session').Foreground -eq $theme.greenChipB) (& $cell $zeroRow 'Session').Text
+            $numbers = @('Weekly','Session','Score' | ForEach-Object { & $cell $savedRow $_ })
+            Check "numbers are bold, right-aligned and weekly leads at $width px" (
+                @($numbers | Where-Object { $_.FontWeight -eq [Windows.FontWeights]::Bold -and $_.TextAlignment -eq 'Right' }).Count -eq 3 -and
+                $numbers[0].FontSize -gt $numbers[1].FontSize -and $numbers[1].FontSize -eq $numbers[2].FontSize) ($numbers.FontSize -join ',')
+            $poolRows = @($buttons | Where-Object { (& $cell $_.Content 'Account').Text -like 'Hyperion*' })
             Check "each Hyperion pool keeps its weekly percentage at $width px" (
-                $poolRows.Count -eq 2 -and $poolRows[0].Content.Children[2].Text -eq '34%' -and
-                $poolRows[1].Content.Children[2].Text -eq '30%') $poolRows.Count
+                $poolRows.Count -eq 2 -and (& $cell $poolRows[0].Content 'Weekly').Text -eq '34%' -and
+                (& $cell $poolRows[1].Content 'Weekly').Text -eq '30%') $poolRows.Count
+            $poolDots = @($poolRows | ForEach-Object { [string](& $cell $_.Content 'Dot').Fill })
+            $allDots = @($buttons | ForEach-Object { ([string](& $cell $_.Content 'Dot').Fill).Substring(3) } | Sort-Object -Unique)
+            Check "both Hyperion pools share their account's hue, every hue from the HW set at $width px" (
+                $poolDots[0] -eq $poolDots[1] -and @($allDots | Where-Object { "#$_" -notin $script:PantheonHues }).Count -eq 0 -and
+                $allDots.Count -ge 5) ($allDots -join ',')
             $savedScore = $saved.score
+            $scoreCell = & $cell $savedRow 'Score'
             Check "the score column shows today's score in its band color at $width px" (
-                $savedRow.Children[3].Text -eq [string]$savedScore.score -and
-                $savedRow.Children[3].Foreground -eq $theme[$savedScore.band + 'ChipB'] -and
-                $savedRow.Children[3].ToolTip -like "Score today $($savedScore.score) of 100*") $savedRow.Children[3].Text
+                $scoreCell.Text -eq [string]$savedScore.score -and
+                $scoreCell.Foreground -eq $theme[$savedScore.band + 'ChipB'] -and
+                $scoreCell.ToolTip -like "Score today $($savedScore.score) of 100*") $scoreCell.Text
             Check "a seat without a score shows a gray dash at $width px" (
-                $zeroRow.Children[3].Text -eq '—' -and $zeroRow.Children[3].Foreground -eq $theme.grayChipB) $zeroRow.Children[3].Text
+                (& $cell $zeroRow 'Score').Text -eq '—' -and (& $cell $zeroRow 'Score').Foreground -eq $theme.grayChipB) (& $cell $zeroRow 'Score').Text
             Check "both Hyperion pools show their shared seat score at $width px" (
-                $poolRows[0].Content.Children[3].Text -eq $poolRows[1].Content.Children[3].Text -and
-                $poolRows[0].Content.Children[3].Text -match '^[0-9]+$') $poolRows[0].Content.Children[3].Text
+                (& $cell $poolRows[0].Content 'Score').Text -eq (& $cell $poolRows[1].Content 'Score').Text -and
+                (& $cell $poolRows[0].Content 'Score').Text -match '^[0-9]+$') (& $cell $poolRows[0].Content 'Score').Text
+            $rowHeights = @($buttons | ForEach-Object { $_.ActualHeight })
+            Check "rows are at least 60 DIP tall at $width px" (($rowHeights | Measure-Object -Minimum).Minimum -ge 60) (($rowHeights | Measure-Object -Minimum).Minimum)
+            Check "the card wears the rainbow rim and 16 DIP radius at $width px" (
+                $script:UI.Card.BorderBrush -is [Windows.Media.LinearGradientBrush] -and $script:UI.Card.BorderBrush.GradientStops.Count -eq 7 -and
+                $script:UI.Card.CornerRadius.TopLeft -eq 16) $script:UI.Card.CornerRadius
         }
     }
 }
