@@ -1,12 +1,30 @@
 # Changelog
 
-Each release is listed here, newest first. The version is `$script:Version` in `claude-usage-widget\claude-usage-widget.ps1` and `appVersion` in `macos/Sources/Core.swift`; tagging `v<version>` publishes it as a GitHub release with downloadable zips.
+Each release is listed here, newest first. The version is `$script:Version` in `pantheon-widget\pantheon-widget.ps1`; tagging `v<version>` publishes it as a GitHub release with the downloadable zip.
 
 ## Unreleased
 
 **Fixed (Windows):** Pantheon clears a weekly percentage after 7 days even when Olympus omits the reset time. The last reading time stays visible.
 
-**Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns with no gap over 160 px and centres the block in the card, which now grows to fill the screen's height; colour is kept for meaning (numbers neutral, amber only for a 90-99% weekly share and a fast pace, red only for a reached limit, cool account dots); a 1 px neutral border replaces the rainbow rim, every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow to 12 DIP over an 8 DIP dot with even spacing.
+## 1.17.0 (2026-12-10)
+
+**Added (Windows):** Pantheon's taskbar pill shows a small bar under each weekly share, filled to that share in its colour, and the overview has a Resets column with each seat's weekly reset time ("Fri 09:51"), which no longer repeats in the row's sub-line.
+
+**Removed (Windows):** the separate Claude, Codex and Antigravity widgets. Pantheon shows every AI account in 1 pill and replaces them; the release zip now holds only Pantheon. An installed older widget keeps running until you remove it with its own uninstaller (`%LOCALAPPDATA%\ClaudeUsageWidget\uninstall.ps1`, and the same for `CodexUsageWidget` and `AntigravityUsageWidget`).
+
+## 1.16.0 (2026-12-10)
+
+**Fixed (Windows):** Pantheon's overview headers end exactly on their numbers' right edge, and on a wide monitor the Weekly, 5-hour and Score columns sit no more than 160 px from the account text or each other, the open arrow staying at the card's right edge.
+
+## 1.15.0 (2026-12-10)
+
+**Changed (Windows):** Pantheon restores the system stats widget's colour language on top of design passes 3 and 4: a 1.5 px rainbow rim on the pill and the card, each pill label in bold caps in its account's hue (its overview dot drawn in the same hue) over a 19.5 px weekly share in its level colour (green, amber, orange, red only at 100%), 5-hour and Score numbers in the level colours and score bands, and a 15 px footer; the overview keeps pass 4's full-width columns, and a seat whose pace is too fast or cutting close still shows at least amber on the pill.
+
+**Changed (Windows):** Pantheon's overview fills the card's width on large screens (the account column fits its content, Weekly, 5-hour and Score share the rest in equal columns, no outer margin over 48 px); the taskbar pill shows a seat's weekly share in amber when its pace is too fast or cutting close, so pace risk shows without opening the card.
+
+**Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns, and the overview now grows to fill the screen's height; every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow with even spacing.
+
+**Fixed (Windows):** a roster of 1 seat says "1 seat" in Pantheon's title chip, a score part that lost 0.05 points reads "Full points" instead of "−0 pts", and the pace breakdown on every card says "1 point" instead of "1 points".
 
 ## 1.14.0 (2026-12-09)
 

@@ -60,5 +60,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = 'v${{ steps.v.outputs.version }}'
-          gh release create $tag dist\ai-usage-taskbar-widgets.zip dist\claude-usage-widget.zip dist\codex-usage-widget.zip dist\antigravity-usage-widget.zip dist\SHA256SUMS.txt --title "$tag" --notes-file dist\release-notes.md --target $env:GITHUB_SHA --latest
+          gh release create $tag dist\ai-usage-taskbar-widgets.zip dist\SHA256SUMS.txt --title "$tag" --notes-file dist\release-notes.md --target $env:GITHUB_SHA --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -100,7 +100,7 @@ $script:ExitMarkerPath = Join-Path $script:AppDir 'exited-by-user'  # left by Ex
 $script:CollectorPath = Join-Path $PSScriptRoot $script:CollectorName
 $script:UninstallPath = Join-Path $PSScriptRoot 'uninstall.ps1'
 $script:ShortcutPath  = Join-Path ([Environment]::GetFolderPath('Startup')) ('{0} Usage Widget.lnk' -f $script:ProductName)
-$script:Version       = '1.14.0'          # release version (tools\package.ps1 and the release workflow check it)
+$script:Version       = '1.17.0'          # release version (tools\package.ps1 and the release workflow check it)
 $script:HomeUrl       = 'https://solarity-ai.github.io/pantheon-ai-weekly-usage-widgets/'
 $script:BrandText     = 'by Solarity AI ' + [char]0x00B7 + ' solarityai.com'   # the maker line in the menu (never on the pill)
 $script:BrandUrl      = 'https://solarityai.com'
@@ -276,6 +276,13 @@ function Format-Share {
     # Percent figures: whole numbers from 10 up, one decimal below (so "4.5%" but "42%", never "41.6%").
     param([double]$Value)
     return (Format-Number $Value $(if ([Math]::Abs($Value) -ge 10) { 0 } else { 1 }))
+}
+
+function Format-Points {
+    # "1 point", "10 points": a count of percentage points with its noun.
+    param([string]$Count)
+    if ($Count -eq '1') { return '1 point' }
+    return "$Count points"
 }
 
 function Format-Age {
@@ -755,10 +762,10 @@ function Get-PaceView {
         }
         if ($null -ne $Budget) {
             $bt = ('Today: {0}% used of a {1}% daily budget' -f (Format-Share $Budget.used_today), (Format-Share $Budget.budget))
-            if ($Budget.over) { $bt += (' (over by {0} points)' -f (Format-Share ($Budget.used_today - $Budget.budget))) }
+            if ($Budget.over) { $bt += (' (over by {0})' -f (Format-Points (Format-Share ($Budget.used_today - $Budget.budget)))) }
             [void]$lines.Add(($bt + '.'))
         }
-        $side = $(if ($p.ahead_points -ge 0.5) { ('{0} points more than even' -f $pts) } elseif ($p.ahead_points -le -0.5) { ('{0} points less than even' -f $pts) } else { 'right on even pace' })
+        $side = $(if ($p.ahead_points -ge 0.5) { ('{0} more than even' -f (Format-Points $pts)) } elseif ($p.ahead_points -le -0.5) { ('{0} less than even' -f (Format-Points $pts)) } else { 'right on even pace' })
         [void]$lines.Add(('{0}% used so far; even pace would be {1}% by now ({2}).' -f [Math]::Round($p.used, [MidpointRounding]::AwayFromZero), [Math]::Round($p.expected_used, [MidpointRounding]::AwayFromZero), $side))
 
         if ($p.basis -eq 'recent') {
@@ -779,7 +786,7 @@ function Get-PaceView {
         }
         if ($null -ne $p.prev_used) {
             $d = $p.used - $p.prev_used
-            $cmp = $(if ([Math]::Abs($d) -lt 0.5) { 'about the same as now' } elseif ($d -gt 0) { ('{0} points less than now' -f [Math]::Round($d, [MidpointRounding]::AwayFromZero)) } else { ('{0} points more than now' -f [Math]::Round(-$d, [MidpointRounding]::AwayFromZero)) })
+            $cmp = $(if ([Math]::Abs($d) -lt 0.5) { 'about the same as now' } elseif ($d -gt 0) { ('{0} less than now' -f (Format-Points ([Math]::Round($d, [MidpointRounding]::AwayFromZero)))) } else { ('{0} more than now' -f (Format-Points ([Math]::Round(-$d, [MidpointRounding]::AwayFromZero)))) })
             [void]$lines.Add(('Last week at this point: {0}% used ({1}).' -f [Math]::Round($p.prev_used, [MidpointRounding]::AwayFromZero), $cmp))
         }
     }

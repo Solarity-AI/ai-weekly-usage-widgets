@@ -119,17 +119,7 @@
       "PowerShell(gh repo delete *)",
       "PowerShell(gh issue delete)",
       "PowerShell(gh issue delete *)",
-      "Edit(./codex-usage-widget/codex-usage-widget.ps1)",
-      "Edit(./codex-usage-widget/install.ps1)",
-      "Edit(./codex-usage-widget/uninstall.ps1)",
-      "Edit(./codex-usage-widget/watchdog.ps1)",
-      "Edit(./antigravity-usage-widget/antigravity-usage-widget.ps1)",
-      "Edit(./antigravity-usage-widget/install.ps1)",
-      "Edit(./antigravity-usage-widget/uninstall.ps1)",
-      "Edit(./antigravity-usage-widget/watchdog.ps1)",
-      "Edit(./claude-usage-widget/widget-release-update.ps1)",
-      "Edit(./codex-usage-widget/widget-release-update.ps1)",
-      "Edit(./antigravity-usage-widget/widget-release-update.ps1)"
+      "Edit(./pantheon-widget/widget-release-update.ps1)"
     ]
   }
 }
