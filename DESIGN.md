@@ -39,11 +39,12 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
 Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview is a list of
 seats, highest weekly usage first, with 4 columns: Account, Weekly, 5-hour and Score. The account column fits its
 longest name or sub-line plus 48 screen pixels; Weekly, 5-hour and Score share the rest of the card's width in 3 equal
-columns, and the arrow sits right after Score (`Get-PantheonColumns`). The columns abut (no gap between 2 adjacent
-columns) and the list fills the card from edge to edge, so no outer margin passes 48 screen pixels (about 22 on both
-sides: the card's padding and hairline) and no empty band sits beside the list on a wide monitor. Each number column's
-values form 1 right-aligned block (tabular digits line up by place), centred in its column, with its header ending on
-the same right edge, so the 3 blocks are spread evenly. The title row and footer share the list's edges. From a 760 DIP
+columns, but never so wide that the account text and the Weekly block, or 2 adjacent number blocks, sit more than 160
+screen pixels apart; the arrow column takes the rest, its arrow at the card's right edge (`Get-PantheonColumns`). The
+columns abut (no gap between 2 adjacent columns) and the rows' rules fill the card from edge to edge, so no outer margin
+passes 48 screen pixels (about 22 on both sides: the card's padding and hairline). Each number column's values and its
+header share 1 right-aligned box (tabular digits line up by place), as wide as the wider of the 2 and centred in its
+column, so each header ends exactly on its values' right edge and the 3 blocks are spread evenly. The title row and footer share the list's edges. From a 760 DIP
 card the overview grows with the screen until its rows (about 54 DIP each) fill the card's height, from 1× up to 2.4×
 (`Get-PantheonScale`), lowered only when the columns' content would not fit the width: about 1.3× on a 1536 × 960
 laptop and 2× on a 2560 × 1440 monitor. Each row is at least 52 DIP; the

@@ -140,7 +140,8 @@ foreach ($width in 360, 1536, 2560) {
                 $rimStops[0] -eq '22D3EE' -and $rimStops[-1] -eq 'FB923C' -and $rimStops.Count -ge 5 -and
                 $script:UI.Card.CornerRadius.TopLeft -eq 16) ($rimStops -join ',')
             # Fourth design pass (#464): the account column fits its content plus 48 px, the 3 number columns are
-            # equal and share the rest of the width, the arrow sits right after Score, and the list fills the card.
+            # equal and share the rest of the width (#457: no content gap over 160 px), the arrow ends at the row's right edge,
+            # and the list fills the card.
             $grid = $list.Children[0]
             $defs = @($grid.ColumnDefinitions | ForEach-Object { $_.ActualWidth })
             $identityWidths = @($buttons | ForEach-Object {
@@ -149,9 +150,12 @@ foreach ($width in 360, 1536, 2560) {
             $longest = ($identityWidths | Measure-Object -Maximum).Maximum
             Check "the account column fits its longest name and sub-line plus 48 px at $width px" (
                 [Math]::Abs($defs[0] - [Math]::Ceiling($longest + 48 / ($script:PantheonScale * $layout.zoom))) -le 1) "$($defs[0]) for $longest"
-            Check "the number columns are equal and the arrow sits right after Score at $width px" (
-                [Math]::Abs($defs[1] - $defs[2]) -lt 0.5 -and [Math]::Abs($defs[2] - $defs[3]) -lt 0.5 -and $defs[4] -le 24 -and
-                [Math]::Abs(($defs | Measure-Object -Sum).Sum - $grid.ActualWidth) -lt 1) ($defs -join ',')
+            $arrowRight = @($buttons | ForEach-Object { $a = & $cell $_.Content 'Arrow'
+                $a.TranslatePoint([Windows.Point]::new($a.ActualWidth, 0), $grid).X } | Measure-Object -Minimum).Minimum
+            Check "the number columns are equal and the arrow ends at the row's right edge at $width px" (
+                [Math]::Abs($defs[1] - $defs[2]) -lt 0.5 -and [Math]::Abs($defs[2] - $defs[3]) -lt 0.5 -and $defs[4] -ge 24 -and
+                [Math]::Abs(($defs | Measure-Object -Sum).Sum - $grid.ActualWidth) -lt 1 -and
+                [Math]::Abs($arrowRight - $grid.ActualWidth) -le 1) ($defs -join ',')
             # The rows' rules run from edge to edge of the card: no outer margin passes 48 screen pixels (the card's
             # 20 DIP padding and hairline included) and the 2 sides match.
             $ruleLeft = $buttons[0].TranslatePoint([Windows.Point]::new(0, 0), $script:UI.Card).X * $layout.zoom
@@ -169,6 +173,19 @@ foreach ($width in 360, 1536, 2560) {
             $accountEnd = @($buttons | ForEach-Object { $w = & $cell $_.Content 'Who'
                 $w.TranslatePoint([Windows.Point]::new(0, 0), $grid).X + $w.DesiredSize.Width } | Measure-Object -Maximum).Maximum
             $spans = @((& $extent 'Weekly'), (& $extent 'Session'), (& $extent 'Score'), (& $extent 'Arrow'))
+            # Each header ends exactly on its values' right edge (#457), and the account text, the 3 number blocks and
+            # their headers sit at most 160 screen pixels apart.
+            $heads = @($grid.Children | Where-Object { [Windows.Controls.Grid]::GetColumn($_) -in 1..3 } |
+                Sort-Object { [Windows.Controls.Grid]::GetColumn($_) } | ForEach-Object {
+                    $x = $_.TranslatePoint([Windows.Point]::new(0, 0), $grid).X; ,@($x, ($x + $_.ActualWidth)) })
+            $headOff = @(0..2 | ForEach-Object { [Math]::Round(($heads[$_][1] - $spans[$_][1]) * $toScreen, 1) })
+            Check "each column header ends exactly on its values' right edge at $width px" (
+                $heads.Count -eq 3 -and @($headOff | Where-Object { [Math]::Abs($_) -gt 0.5 }).Count -eq 0) ('header minus values ' + ($headOff -join ', ') + ' px')
+            $blockLeft = @(0..2 | ForEach-Object { [Math]::Min($heads[$_][0], $spans[$_][0]) })
+            $wideGaps = @(($blockLeft[0] - $accountEnd), ($blockLeft[1] - $spans[0][1]), ($blockLeft[2] - $spans[1][1])) |
+                ForEach-Object { [Math]::Round($_ * $toScreen) }
+            Check "no 2 adjacent columns' content sits over 160 px apart at $width px" (
+                @($wideGaps | Where-Object { $_ -gt 160 }).Count -eq 0) ('gaps ' + ($wideGaps -join ', ') + ' px')
             $gaps = @(($spans[0][0] - $accountEnd), ($spans[1][0] - $spans[0][1]), ($spans[2][0] - $spans[1][1]), ($spans[3][0] - $spans[2][1])) |
                 ForEach-Object { [Math]::Round($_ * $toScreen) }
             # The number blocks are spread evenly: their centres sit 1 column width apart, and no content touches.
