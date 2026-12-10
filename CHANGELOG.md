@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.13.0 (2026-12-09)
+
 **Fixed (Windows):** when Olympus refuses Pantheon's token, the card says so and offers *Add Olympus token*, instead of blaming the connection.
 
 **Fixed (Windows):** run-out, reset and *Next try at* times in the pace lines, alerts and status use 24-hour time and English day names on every Windows time format, like the rest of the card.
