@@ -50,6 +50,23 @@
             $pv.UI.PillContent.Children.Count -eq 1 -and $pv.UI.PillContent.Children[0].Text -eq 'Pantheon · Add token') $pv.UI.PillContent.Children[0].Text
         $pv.Win.Close()
     }
+    # Pace risk (#464): a seat whose overview pace word is amber shows its weekly share in the 1 amber on the pill;
+    # an on-pace seat stays neutral, an old reading never warns, and red stays for 100% only.
+    $paceClock = [DateTime]::UtcNow
+    $paceRows = @((New-PantheonRenderData 'sample' $paceClock).seats)
+    $paceMetrics = @(Get-PantheonPillMetrics $paceRows $paceClock)
+    $paceOf = @{}; foreach ($m in $paceMetrics) { $paceOf[$m.name] = $m }
+    $risky = @($paceRows | Where-Object { Test-PantheonPaceRisk (Get-PantheonPace $_ $paceClock) } | ForEach-Object { $_.name })
+    Check 'a seat marked Too fast on the overview shows its weekly share in amber on the pill' (
+        $risky -contains 'Atlas' -and
+        @($risky | Where-Object { $paceOf[$_].level -ne 'amber' -or $paceOf[$_].description -notlike '*too fast*' }).Count -eq 0 -and
+        @($paceMetrics | Where-Object { $_.name -notin $risky -and $_.level -ne 'neutral' }).Count -eq 0) (($paceMetrics | ForEach-Object { "$($_.name) $($_.level)" }) -join ', ')
+    $staleRisk = @($paceRows | ForEach-Object { $c = $_.PSObject.Copy(); $c.lastRead = $c.lastRead - 7200; $c })
+    Check 'an old reading never shows the pace cue on the pill' (
+        @(Get-PantheonPillMetrics $staleRisk $paceClock | Where-Object { $_.level -ne 'neutral' }).Count -eq 0) ''
+    $atLimit = @($paceRows | ForEach-Object { $c = $_.PSObject.Copy(); if ($c.name -in $risky) { $c.weekly = 100 }; $c })
+    Check 'a seat at its limit stays red on the pill, never amber' (
+        @(Get-PantheonPillMetrics $atLimit $paceClock | Where-Object { $_.name -in $risky -and $_.level -ne 'red' }).Count -eq 0) ''
     [array]::Reverse($rows)
     $refreshed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
     Check 'unchanged readings keep their order when collection order reverses' (($refreshed.label -join ' ') -eq $labels) ($refreshed.label -join ' ')

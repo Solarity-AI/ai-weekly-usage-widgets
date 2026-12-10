@@ -4,7 +4,9 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
-**Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns with no gap over 160 px and centres the block in the card, which now grows to fill the screen's height; colour is kept for meaning (numbers neutral, amber only for a 90-99% weekly share and a fast pace, red only for a reached limit, cool account dots); a 1 px neutral border replaces the rainbow rim, every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow to 12 DIP over an 8 DIP dot with even spacing.
+**Changed (Windows):** Pantheon's overview fills the card's width on large screens (the account column fits its content, Weekly, 5-hour and Score share the rest in equal columns, no outer margin over 48 px); the taskbar pill shows a seat's weekly share in amber when its pace is too fast or cutting close, so pace risk shows without opening the card; account dots drop the greenish teals for cyan-to-violet hues only.
+
+**Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns, and the overview now grows to fill the screen's height; colour is kept for meaning (numbers neutral, amber only for a 90-99% weekly share and a fast pace, red only for a reached limit, cool account dots); a 1 px neutral border replaces the rainbow rim, every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow to 12 DIP over an 8 DIP dot with even spacing.
 
 ## 1.14.0 (2026-12-09)
 
