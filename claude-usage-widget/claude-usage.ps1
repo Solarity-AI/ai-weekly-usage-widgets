@@ -471,7 +471,8 @@ function Set-Backoff {
 
 function Format-UnixLocal {
     param([double]$Unix)
-    return [DateTimeOffset]::FromUnixTimeSeconds([long]$Unix).LocalDateTime.ToShortTimeString()
+    # 24-hour, like every other time on the card, whatever the Windows time format.
+    return [DateTimeOffset]::FromUnixTimeSeconds([long]$Unix).LocalDateTime.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
 }
 
 # ---------------------------------------------------------------- sign-in renewal through the official CLI

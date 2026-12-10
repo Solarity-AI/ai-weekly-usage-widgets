@@ -35,6 +35,11 @@ $pagesJobs = [regex]::Split(([IO.File]::ReadAllText((Join-Path $root '.github\wo
 $uploadJob = @($pagesJobs | Where-Object { $_ -match 'actions/upload-pages-artifact@' })
 $deployJob = @($pagesJobs | Where-Object { $_ -match 'actions/deploy-pages@' })
 if ($uploadJob.Count -ne 1 -or $deployJob.Count -ne 1 -or $uploadJob[0] -eq $deployJob[0] -or $deployJob[0] -notmatch '(?m)^\s+needs:\s*\[?\s*build\b') { Write-Host 'FAIL Website workflow: deploy-pages must run in its own job that needs the build job (#398)'; $fail++ } else { Write-Host 'Website workflow OK (deploy in its own job after the build)' }
+# Times on the card and in alerts are 24-hour with English day names. Culture-dependent time formats mix
+# "2:00 PM" or "Sa" into that text (QA-02), so no Windows script may use them.
+$cultureTimes = @(Get-ChildItem -Path $root -Recurse -Filter *.ps1 | Where-Object { $_.FullName -notmatch '\\(tests|dist)\\' } |
+    Select-String -Pattern 'ToShortTimeString|ToLongTimeString|ToShortDateString|ToLongDateString' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+if ($cultureTimes.Count -gt 0) { Write-Host "FAIL culture-dependent time format (use 'HH:mm' with InvariantCulture): $($cultureTimes -join ', ')"; $fail++ } else { Write-Host 'Time formats OK (24-hour, invariant)' }
 # Version check and packaging (the same step the release workflow runs).
 & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\package.ps1') | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host 'FAIL packaging or version check (tools\package.ps1)'; $fail++ } else { Write-Host 'Package OK (version, changelog and zips)' }

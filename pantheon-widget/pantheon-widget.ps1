@@ -250,11 +250,13 @@ function Format-LocalTime {
     param($Utc, $Now = [DateTime]::UtcNow)
     $u = ConvertTo-UtcTime $Utc
     if ($null -eq $u) { return '' }
+    # 24-hour time and English day names, like Format-DayTime and the rest of the card, whatever the Windows format.
     $l = $u.ToLocalTime()
+    $inv = [Globalization.CultureInfo]::InvariantCulture
     $today = (ConvertTo-UtcTime $Now).ToLocalTime().Date
-    if ($l.Date -eq $today) { return ('today ' + $l.ToShortTimeString()) }
-    if ($l.Date -eq $today.AddDays(1)) { return ('tomorrow ' + $l.ToShortTimeString()) }
-    return ($l.ToString('ddd ', [Globalization.CultureInfo]::CurrentCulture) + $l.ToShortTimeString())
+    if ($l.Date -eq $today) { return ('today ' + $l.ToString('HH:mm', $inv)) }
+    if ($l.Date -eq $today.AddDays(1)) { return ('tomorrow ' + $l.ToString('HH:mm', $inv)) }
+    return $l.ToString('ddd HH:mm', $inv)
 }
 
 function Format-Rate {

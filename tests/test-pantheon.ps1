@@ -110,7 +110,7 @@ try {
     Check 'user-scoped token round trips and can be replaced without exposing its value on disk' ($stored.Length -eq $testToken.Length -and -not $encrypted.Contains('fixture-value')) $stored.Length
     Write-PantheonCache (Join-Path $Root 'accounts.json') $registry
     Write-PantheonCache (Join-Path $Root 'machines.json') $machines
-    $script:dashCalls = 0; $script:dashAuth = @(); $script:olympusAuth = @(); $script:dashMode = 'ok'; $script:dashReply = $null
+    $script:dashCalls = 0; $script:dashAuth = @(); $script:olympusAuth = @(); $script:dashMode = 'ok'; $script:dashReply = $null; $script:olympusMode = 'ok'
     function Invoke-RestMethod($Method, $Uri, $Headers, $Body, $ContentType, $MaximumRedirection, $TimeoutSec, $ErrorAction) {
         if ($Uri -eq 'https://dashboard.solarityai.com/api/scores/today') {
             if ($Method -ne 'Get' -or $MaximumRedirection -ne 0 -or -not $TimeoutSec) { throw 'Unexpected dashboard request.' }
@@ -121,6 +121,7 @@ try {
             return $script:dashReply
         }
         $script:olympusAuth += [string]$Headers.Authorization
+        if ($script:olympusMode -eq '401') { throw (New-Object Net.WebException 'The remote server returned an error: (401) Unauthorized.') }
         $request = ConvertFrom-Json $Body
         if ($Method -ne 'Post' -or $Uri -ne 'https://olympus-pantheon.up.railway.app/api/mcp' -or
                 $MaximumRedirection -ne 0 -or $Headers.Authorization -notlike 'Bearer *' -or
@@ -268,6 +269,13 @@ try {
         $refused.scoresStatus -eq 'unauthorized' -and $refused.status -eq 'ok' -and $refused.seats.Count -eq 5 -and
         ($refused.seats | Where-Object id -eq 'dual:claude-gpt').weekly -eq $stillCached.seats.Where({ $_.id -eq 'dual:claude-gpt' })[0].weekly -and
         @($refused.seats | Where-Object { $null -ne $_.score }).Count -eq 0) $refused.scoresStatus
+    # QA-01: a refused Olympus token is its own state, not a connection problem, and the saved rows stay as last known.
+    $script:dashMode = 'ok'; $script:olympusMode = '401'
+    $olympusRefused = Get-PantheonSnapshot $true
+    $script:olympusMode = 'ok'
+    Check 'TC-434 a refused Olympus token says so and keeps the saved rows as stale' (
+        $olympusRefused.status -eq 'unauthorized' -and $olympusRefused.message -and $olympusRefused.seats.Count -eq 5 -and
+        @($olympusRefused.seats | Where-Object { -not $_.stale }).Count -eq 0) $olympusRefused.status
 } finally {
     $env:LOCALAPPDATA = $originalLocal
     $env:PANTHEON_REGISTRY_DIR = $originalRegistry
