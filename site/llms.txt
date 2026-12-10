@@ -6,7 +6,7 @@ Publisher: Solarity AI LLC (https://solarityai.com)
 
 ## Links
 
-- [Website](https://solarity-ai.github.io/ai-weekly-usage-widgets/): what it shows and how to install it
-- [Source code and README](https://github.com/Solarity-AI/ai-weekly-usage-widgets)
-- [Latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)
-- [License: Solarity AI Use License](https://github.com/Solarity-AI/ai-weekly-usage-widgets/blob/main/LICENSE)
+- [Website](https://solarity-ai.github.io/pantheon-ai-weekly-usage-widgets/): what it shows and how to install it
+- [Source code and README](https://github.com/Solarity-AI/pantheon-ai-weekly-usage-widgets)
+- [Latest release](https://github.com/Solarity-AI/pantheon-ai-weekly-usage-widgets/releases/latest)
+- [License: Solarity AI Use License](https://github.com/Solarity-AI/pantheon-ai-weekly-usage-widgets/blob/main/LICENSE)

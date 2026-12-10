@@ -5,7 +5,7 @@ type: software
 authors:
   - name: "Solarity AI LLC"
     website: "https://solarityai.com"
-repository-code: "https://github.com/Solarity-AI/ai-weekly-usage-widgets"
-url: "https://solarity-ai.github.io/ai-weekly-usage-widgets/"
-license-url: "https://github.com/Solarity-AI/ai-weekly-usage-widgets/blob/main/LICENSE"
+repository-code: "https://github.com/Solarity-AI/pantheon-ai-weekly-usage-widgets"
+url: "https://solarity-ai.github.io/pantheon-ai-weekly-usage-widgets/"
+license-url: "https://github.com/Solarity-AI/pantheon-ai-weekly-usage-widgets/blob/main/LICENSE"
 abstract: "Taskbar, menu-bar and top-bar widgets that show how much of your weekly Claude, Codex and Antigravity plan usage is used, and when it runs out at your current pace."
