@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.16.0 (2026-12-10)
+
 **Fixed (Windows):** Pantheon's overview headers end exactly on their numbers' right edge, and on a wide monitor the Weekly, 5-hour and Score columns sit no more than 160 px from the account text or each other, the open arrow staying at the card's right edge.
 
 ## 1.15.0 (2026-12-10)
