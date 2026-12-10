@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Added (Windows):** Pantheon's taskbar pill shows a small bar under each weekly share, filled to that share in its colour, and the overview has a Resets column with each seat's weekly reset time ("Fri 09:51"), which no longer repeats in the row's sub-line.
+
 ## 1.16.0 (2026-12-10)
 
 **Fixed (Windows):** Pantheon's overview headers end exactly on their numbers' right edge, and on a wide monitor the Weekly, 5-hour and Score columns sit no more than 160 px from the account text or each other, the open arrow staying at the card's right edge.

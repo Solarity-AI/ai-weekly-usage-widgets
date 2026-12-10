@@ -219,6 +219,20 @@ function New-PantheonScore {
     return $block
 }
 
+# A seat's weekly reset in the PC's local time ("Fri 09:51"), 16 DIP semibold in the neutral text colour (a time, not a
+# level); an unknown or already passed reset is a muted dash.
+function New-PantheonReset {
+    param($Seat, $T, [double]$NowUnix, [double]$Size = 16)
+    $known = $null -ne $Seat.reset -and [double]$Seat.reset -gt $NowUnix
+    $frame = Get-PantheonFrame $T.name
+    $text = if ($known) { Format-PantheonTime $Seat.reset 'ddd HH:mm' } else { '—' }
+    $block = New-TextBlock $text $Size $(if ($known) { $frame.fg } else { $frame.sub }) 'SemiBold'
+    $tip = if ($known) { 'Weekly limit resets ' + (Format-PantheonTime $Seat.reset 'dddd HH:mm') } else { 'Weekly reset unknown' }
+    $block.ToolTip = $tip
+    [Windows.Automation.AutomationProperties]::SetName($block, $tip)
+    return $block
+}
+
 function Format-PantheonLost {
     param($Lost)
     if ($null -eq $Lost) { return 'No data' }
@@ -257,15 +271,22 @@ function Add-PantheonScoreDetail {
 }
 
 # The overview's columns (DIP, before the overview's scale): the account column fits its longest name or sub-line
-# plus 48 screen pixels, then Weekly, 5-hour and Score in 3 equal columns spread over the rest of the card's width (no
-# 2 adjacent columns' content more than 160 screen pixels apart), then the arrow column, its arrow at the card's right
-# edge. The columns abut (no gap between 2 adjacent columns) and fill the card.
+# plus 48 screen pixels, then Weekly, Resets, 5-hour and Score in 4 equal columns spread over the rest of the card's
+# width (no 2 adjacent columns' content more than 160 screen pixels apart), then the arrow column, its arrow at the
+# card's right edge. The columns abut (no gap between 2 adjacent columns) and fill the card.
+$script:PantheonColumnNames = @('ACCOUNT', 'WEEKLY', 'RESETS', '5-HOUR', 'SCORE')
+$script:PantheonNumberCount = $script:PantheonColumnNames.Count - 1
 $script:PantheonColumns = @{ account = 430; number = 160; arrow = 24 }
+
+# The widths of every column, account first and arrow last.
+function Get-PantheonColumnWidths {
+    param($Columns)
+    return @(@($Columns.account) + @(1..$script:PantheonNumberCount | ForEach-Object { $Columns.number }) + @($Columns.arrow))
+}
 
 function New-PantheonGrid {
     $grid = New-Object Windows.Controls.Grid
-    $c = $script:PantheonColumns
-    foreach ($width in @($c.account, $c.number, $c.number, $c.number, $c.arrow)) {
+    foreach ($width in (Get-PantheonColumnWidths $script:PantheonColumns)) {
         $col = New-Object Windows.Controls.ColumnDefinition
         $col.Width = New-Object Windows.GridLength($width)
         [void]$grid.ColumnDefinitions.Add($col)
@@ -278,18 +299,20 @@ function New-PantheonGrid {
 $script:PantheonMaxGap = 160
 
 # The column widths from the measured content. The account column fits its longest name or sub-line plus 48 screen
-# pixels; Weekly, 5-hour and Score share the rest of the available width in 3 equal columns, each column's numbers 1
+# pixels; Weekly, Resets, 5-hour and Score share the rest of the available width in equal columns, each column's values 1
 # right-aligned block (its header ending on the same edge) centred in it, so the blocks are spread evenly. On a wide
 # card the number columns stop growing where 2 adjacent blocks, or the account text and the Weekly block, would sit
 # more than $script:PantheonMaxGap screen pixels apart; the arrow column takes the rest, its arrow at the card's right
 # edge. Without a finite width (measuring), each number column is its widest cell plus 16. When the card is too narrow,
 # the number columns, then the account column, give way (the sub-line then ends in an ellipsis).
 function Get-PantheonColumns {
-    param([double]$Identity, [double[]]$Numbers, [double]$Scale, [double]$Available, [double[]]$Headers = @(0, 0, 0))
+    param([double]$Identity, [double[]]$Numbers, [double]$Scale, [double]$Available, [double[]]$Headers)
+    $n = $Numbers.Count
+    if (-not $Headers) { $Headers = @(for ($i = 0; $i -lt $n; $i++) { 0.0 }) }
     $perPixel = 1.0 / [Math]::Max(1.0, $Scale)
     $room = 48.0 * $perPixel
     $account = [Math]::Ceiling($Identity + $room)
-    $blocks = @(for ($i = 0; $i -lt 3; $i++) { [Math]::Ceiling([Math]::Max([double]$Numbers[$i], [double]$Headers[$i])) })
+    $blocks = @(for ($i = 0; $i -lt $n; $i++) { [Math]::Ceiling([Math]::Max([double]$Numbers[$i], [double]$Headers[$i])) })
     $widest = [Math]::Ceiling(($blocks | Measure-Object -Maximum).Maximum) + 16
     $arrow = 24
     $number = $widest
@@ -297,12 +320,14 @@ function Get-PantheonColumns {
         # Centred in equal columns of width W, 2 adjacent blocks sit W - (b1 + b2) / 2 apart, and the Weekly block
         # sits room + (W - b1) / 2 after the account text.
         $gap = $script:PantheonMaxGap * $perPixel
-        $cap = [Math]::Min($gap + [Math]::Min(($blocks[0] + $blocks[1]) / 2, ($blocks[1] + $blocks[2]) / 2), $blocks[0] + 2 * ($gap - $room))
-        $number = [Math]::Max($widest, [Math]::Min(($Available - $account - $arrow) / 3, $cap))
-        if ($account + 3 * $number + $arrow -gt $Available) { $account = [Math]::Max(200, $Available - 3 * $number - $arrow) }
-        $arrow = [Math]::Max($arrow, $Available - $account - 3 * $number)
+        $pair = [double]::PositiveInfinity
+        for ($i = 1; $i -lt $n; $i++) { $pair = [Math]::Min($pair, ($blocks[$i - 1] + $blocks[$i]) / 2) }
+        $cap = [Math]::Min($gap + $pair, $blocks[0] + 2 * ($gap - $room))
+        $number = [Math]::Max($widest, [Math]::Min(($Available - $account - $arrow) / $n, $cap))
+        if ($account + $n * $number + $arrow -gt $Available) { $account = [Math]::Max(200, $Available - $n * $number - $arrow) }
+        $arrow = [Math]::Max($arrow, $Available - $account - $n * $number)
     }
-    return @{ account = $account; number = $number; arrow = $arrow; width = $account + 3 * $number + $arrow }
+    return @{ account = $account; number = $number; arrow = $arrow; count = $n; width = $account + $n * $number + $arrow }
 }
 
 # Measure the overview's rows and header once.
@@ -310,12 +335,13 @@ function Measure-PantheonColumns {
     param($List)
     $inf = [Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)
     $grids = @($List.Children | ForEach-Object { if ($_ -is [Windows.Controls.Button]) { $_.Content } elseif ($_ -is [Windows.Controls.Grid]) { $_ } })
-    $identity = 0.0; $numbers = @(0.0, 0.0, 0.0); $headers = @(0.0, 0.0, 0.0)
+    $n = $script:PantheonNumberCount
+    $identity = 0.0; $numbers = @(for ($i = 0; $i -lt $n; $i++) { 0.0 }); $headers = @(for ($i = 0; $i -lt $n; $i++) { 0.0 })
     foreach ($grid in $grids) {
         $isRow = $grid.Parent -is [Windows.Controls.Button]
         foreach ($child in $grid.Children) {
             $index = [Windows.Controls.Grid]::GetColumn($child)
-            if ($index -gt 3) { continue }
+            if ($index -gt $n) { continue }
             $child.Measure($inf)
             $w = $child.DesiredSize.Width
             if ($index -eq 0) { if ($isRow) { $identity = [Math]::Max($identity, $w) } }
@@ -333,11 +359,11 @@ function Set-PantheonColumns {
     $columns = Get-PantheonColumns $Measured.identity $numbers $Scale $Available $Measured.headers
     $script:PantheonColumns = $columns
     foreach ($grid in $Measured.grids) {
-        $widths = @($columns.account, $columns.number, $columns.number, $columns.number, $columns.arrow)
-        for ($i = 0; $i -lt 5; $i++) { $grid.ColumnDefinitions[$i].Width = New-Object Windows.GridLength($widths[$i]) }
+        $widths = Get-PantheonColumnWidths $columns
+        for ($i = 0; $i -lt $widths.Count; $i++) { $grid.ColumnDefinitions[$i].Width = New-Object Windows.GridLength($widths[$i]) }
         foreach ($child in $grid.Children) {
             $index = [Windows.Controls.Grid]::GetColumn($child)
-            if ($index -lt 1 -or $index -gt 3) { continue }
+            if ($index -lt 1 -or $index -gt $numbers.Count) { continue }
             # Each column's numbers and its header share 1 right-aligned box (tabular digits line up by place), as wide
             # as the wider of the 2 and centred in the column, so the header ends exactly on its numbers' right edge.
             $child.Width = [Math]::Ceiling([Math]::Max($numbers[$index - 1], $Measured.headers[$index - 1]))
@@ -365,10 +391,10 @@ function Set-PantheonScale {
     $ui.Card.Child.MaxHeight = [Math]::Max(0, ($script:CardLayout.height - 32) / $Scale)
 }
 
-# Machine, then the pace word in its status colour, the weekly reset and the reading's age, on 1 muted line;
-# -Narrow breaks it before the reset, so no line ends in a dangling separator.
+# Machine, then the pace word in its status colour and the reading's age, on 1 muted line (the weekly reset has its
+# own column, #505); -Narrow breaks it before the age, so no line ends in a dangling separator.
 function New-PantheonSubLine {
-    param($Seat, $Summary, [string]$ResetText, [string]$Read, $T, [double]$Size, [switch]$Narrow)
+    param($Seat, $Summary, [string]$Read, $T, [double]$Size, [switch]$Narrow)
     $line = New-TextBlock '' $Size (Get-PantheonFrame $T.name).sub
     $line.Name = 'Detail'; $line.TextWrapping = 'NoWrap'; $line.TextTrimming = 'CharacterEllipsis'
     $parts = New-Object System.Collections.ArrayList
@@ -378,11 +404,9 @@ function New-PantheonSubLine {
         $pace.Foreground = Get-PantheonPaceBrush $Summary $T
         [void]$parts.Add($pace)
     }
-    $break = $parts.Count
-    if ($ResetText) { [void]$parts.Add((New-Object Windows.Documents.Run(("resets $ResetText").Replace(' ', [string][char]0x00A0)))) }
     [void]$parts.Add((New-Object Windows.Documents.Run($Read.Replace(' ', [string][char]0x00A0))))
     for ($i = 0; $i -lt $parts.Count; $i++) {
-        if ($Narrow -and $i -eq $break -and $i) { $line.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
+        if ($Narrow -and $i -eq $parts.Count - 1 -and $i) { $line.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
         elseif ($i) { $line.Inlines.Add((New-Object Windows.Documents.Run(' · '))) }
         $line.Inlines.Add($parts[$i])
     }
@@ -416,22 +440,26 @@ function Add-PantheonRow {
     if ($null -eq $Seat.lastRead) { $read = 'no reading yet' }
     elseif (-not $Fresh -and $null -ne $Seat.weekly) { $read = 'saved reading from ' + (Format-PantheonAge $Seat.lastRead $Now) }
     $summary = if ($Fresh) { Get-PantheonPace $Seat $Now }
-    $resetText = if ($null -ne $Seat.reset) { Format-PantheonTime $Seat.reset 'ddd HH:mm' }
+    $reset = Set-PantheonNumber (New-PantheonReset $Seat $T (ConvertTo-Unix $Now)) 'Reset'
     $dot = New-PantheonDot $Hue.dot
     $identity = New-Object Windows.Controls.StackPanel
     $identity.Name = 'Identity'
     [void]$identity.Children.Add($account)
-    $sub = New-PantheonSubLine $Seat $summary $resetText $read $T $(if ($Narrow) { 14 } else { 14.7 }) -Narrow:$Narrow
+    $sub = New-PantheonSubLine $Seat $summary $read $T $(if ($Narrow) { 14 } else { 14.7 }) -Narrow:$Narrow
     $sub.Margin = '0,2,0,0'
     if ($Narrow) {
-        # Too narrow for columns: the weekly share sits right of the name, the 5-hour share and score under it.
+        # Too narrow for columns: the weekly share sits right of the name, the reset, 5-hour share and score under it.
         $metrics = New-Object Windows.Controls.WrapPanel
         $metrics.Margin = '0,2,0,0'
-        foreach ($metric in @(@('5-hour', $session), @('Score', $score))) {
+        foreach ($metric in @(@('Resets', $reset), @('5-hour', $session), @('Score', $score))) {
+            # Each label stays with its value when the line wraps.
+            $pair = New-Object Windows.Controls.StackPanel
+            $pair.Orientation = 'Horizontal'; $pair.Margin = '0,0,16,0'
             $label = New-TextBlock $metric[0] 14 $T.dimB
             $label.VerticalAlignment = 'Center'; $label.Margin = '0,0,6,0'
-            $metric[1].FontSize = 14; $metric[1].VerticalAlignment = 'Center'; $metric[1].Margin = '0,0,16,0'
-            [void]$metrics.Children.Add($label); [void]$metrics.Children.Add($metric[1])
+            $metric[1].FontSize = 14; $metric[1].VerticalAlignment = 'Center'; $metric[1].Margin = '0'
+            [void]$pair.Children.Add($label); [void]$pair.Children.Add($metric[1])
+            [void]$metrics.Children.Add($pair)
         }
         [void]$identity.Children.Add($metrics)
         $sub.TextWrapping = 'Wrap'
@@ -447,13 +475,12 @@ function Add-PantheonRow {
         [void]$who.Children.Add($dot); [void]$who.Children.Add($identity)
         $body = New-PantheonGrid
         Add-PantheonCell $body $who 0
-        Add-PantheonCell $body $weekly 1
-        Add-PantheonCell $body $session 2
-        Add-PantheonCell $body $score 3
+        $i = 1
+        foreach ($value in $weekly, $reset, $session, $score) { Add-PantheonCell $body $value $i; $i++ }
         # The arrow sits right beside the Score column, its right edge in line with the header chip.
         $arrow = New-TextBlock '›' 24 (Get-PantheonFrame $T.name).sub
         $arrow.Name = 'Arrow'; $arrow.HorizontalAlignment = 'Right'
-        Add-PantheonCell $body $arrow 4
+        Add-PantheonCell $body $arrow $i
     }
     $row = New-PantheonAction $body $T -Square
     $row.BorderBrush = (Get-PantheonFrame $T.name).rule
@@ -739,7 +766,7 @@ function Update-PantheonView {
     if (-not $narrow) {
         $columns = New-PantheonGrid
         $columns.Margin = '4,0,8,8'
-        $names = 'ACCOUNT','WEEKLY','5-HOUR','SCORE'
+        $names = $script:PantheonColumnNames
         for ($i=0; $i -lt $names.Count; $i++) {
             $label = New-TextBlock $names[$i] 12 $frame.sub 'SemiBold'
             if ($i -eq 0) { $label.Margin = '22,0,0,0' } else { $label.HorizontalAlignment = 'Center' }
@@ -759,7 +786,7 @@ function Update-PantheonView {
         Add-PantheonRow $list $seat $T ($freshIds.ContainsKey($seat.id)) $narrow $Now $rowHeight $hue
     }
     if (-not $narrow) {
-        # The columns fill the card's width: the account column fits its content plus 48 px and the 3 number columns
+        # The columns fill the card's width: the account column fits its content plus 48 px and the 4 value columns
         # share the rest, so the title, the rows and the footer run from edge to edge. The list is drawn as large as
         # the height allows, lowered (never below 1x) only when the columns' content would not fit the width; a card
         # too narrow for them at 1x narrows the columns. The 48 px is in screen pixels: the card's zoom counts too.
@@ -964,12 +991,14 @@ function Get-PantheonPillMetrics {
             if ($level -eq 'green') { $level = 'amber' }
             $description += ", $($pace.status.ToLowerInvariant())"
         }
+        $stale = $false
         if ($reading -and ($script:CollectorFailure -or -not (Test-PantheonFresh $reading $nowUnix))) {
             $age = if ($null -ne $reading.lastRead) { Format-Age ([DateTimeOffset]::FromUnixTimeSeconds($reading.lastRead)) $Now } else { 'unknown time' }
             $description += ", last read $age"
             $value += '*'
+            $stale = $true
         }
-        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; hue=$hues[[string]$group.Name]; value=$value; weekly=$used; level=$level; description=$description}
+        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; hue=$hues[[string]$group.Name]; value=$value; weekly=$used; level=$level; stale=$stale; description=$description}
     }
     $metrics | Sort-Object @{Expression={$_.weekly};Descending=$true}, name, seatId
 }
@@ -983,6 +1012,46 @@ function Set-PantheonPillState {
     $State.a11y = if ($State.metrics.Count) { 'Pantheon · ' + ($State.metrics.description -join ' · ') } else { 'Pantheon · ' + $State.message }
     $script:PillState = $State
     foreach ($pill in $script:Pills) { Update-PillVisual $pill }
+}
+
+# The pill's meter, HW's look (Painter.Bar in system-stats-widget): a full-width track with rounded ends (HW's #FFFFFF at
+# 14% dark, #111827 at 18% light), filled from the left to the weekly share with a gradient within the number's level
+# colour, never narrower than it is tall (a dot even at 0-2%). An old reading's fill is muted; no reading is the track
+# alone. 2 star columns (share : 100 - share) size the fill, so it follows the cell's width without measuring.
+$script:PantheonBarHeight = 3
+# The pill cell's 3 lines (DIP): the label over the share over the bar, inside the 32 DIP within the 35 DIP pill's rim.
+$script:PantheonPillType = @{ label = 11.5; labelLine = 10.5; value = 18; valueLine = 17; barGap = -0.5; lift = 1.5 }
+
+function New-PantheonPillBar {
+    param($Used, $Brush, [bool]$Stale, [bool]$Dark)
+    $h = $script:PantheonBarHeight
+    $bar = New-Object Windows.Controls.Grid
+    $bar.Name = 'Bar'; $bar.Height = $h; $bar.HorizontalAlignment = 'Stretch'; $bar.SnapsToDevicePixels = $true
+    $track = New-Object Windows.Controls.Border
+    $track.Name = 'Track'; $track.CornerRadius = $h / 2
+    $track.Background = Get-Brush $(if ($Dark) { '#24FFFFFF' } else { '#2E111827' })
+    [Windows.Controls.Grid]::SetColumnSpan($track, 2)
+    [void]$bar.Children.Add($track)
+    $share = if ($null -ne $Used) { [Math]::Max(0.0, [Math]::Min(100.0, [double]$Used)) }
+    foreach ($weight in @($(if ($null -ne $share) { $share } else { 0.0 }), $(if ($null -ne $share) { 100.0 - $share } else { 100.0 }))) {
+        $col = New-Object Windows.Controls.ColumnDefinition
+        $col.Width = New-Object Windows.GridLength($weight, 'Star')
+        [void]$bar.ColumnDefinitions.Add($col)
+    }
+    if ($null -eq $share) { return $bar }
+    $bar.ColumnDefinitions[0].MinWidth = $h
+    $color = $Brush.Color
+    $fill = New-Object Windows.Controls.Border
+    $fill.Name = 'Fill'; $fill.CornerRadius = $h / 2
+    if ($Stale) { $fill.Background = $Brush }
+    else {
+        # HW's fill runs from a softer tone to the full colour; here both ends stay in the level colour.
+        $from = [Windows.Media.Color]::FromArgb(166, $color.R, $color.G, $color.B)
+        $gradient = New-Object Windows.Media.LinearGradientBrush($from, $color, 0.0)
+        $gradient.Freeze(); $fill.Background = $gradient
+    }
+    [void]$bar.Children.Add($fill)
+    return $bar
 }
 
 function Update-PantheonPillVisual {
@@ -1001,8 +1070,9 @@ function Update-PantheonPillVisual {
     }
     foreach ($metric in $State.metrics) {
         # Each cell, as on the HW pill: the account's label in bold caps in its own hue over the weekly share in its
-        # level colour (amber too when its pace is too fast), which leads. A 1 DIP hairline, inset from the rim, sits
-        # between cells; even side padding keeps the digits off the hairlines.
+        # level colour (amber too when its pace is too fast), which leads, over a 3 DIP bar filled to that share in the
+        # same colour (owner request, #505). A 1 DIP hairline, inset from the rim, sits between cells; even side
+        # padding keeps the digits and the bar off the hairlines.
         if ($Ui.PillContent.Children.Count) {
             $rule = New-Object Windows.Shapes.Rectangle
             $rule.Name = 'Hairline'; $rule.Width = 1; $rule.Height = 20; $rule.Fill = $frame.divider
@@ -1013,20 +1083,30 @@ function Update-PantheonPillVisual {
         $cell.Name = 'Cell'; $cell.Padding = '8,0'
         $cell.MinWidth = if ($script:Settings.compact) { 40 } else { 44 }
         $stack = New-Object Windows.Controls.StackPanel
-        $stack.VerticalAlignment = 'Center'
         $hue = $frame.hues[$metric.hue]
-        $label = New-TextBlock $metric.label 11.5 $(if ($hue) { $hue.text } else { $frame.sub }) 'Bold'
-        $label.Name = 'Label'; $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = 13
-        $value = New-TextBlock $metric.value 19.5 (Get-PantheonLevelBrush $metric.level $theme) 'Bold'
-        # 13 + 19 DIP lines fill the 32 DIP inside the pill's 1.5 DIP rim, so the share dominates the cell.
-        $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = 19
+        $label = New-TextBlock $metric.label $script:PantheonPillType.label $(if ($hue) { $hue.text } else { $frame.sub }) 'Bold'
+        $label.Name = 'Label'; $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = $script:PantheonPillType.labelLine
+        $brush = Get-PantheonLevelBrush $metric.level $theme
+        $value = New-TextBlock $metric.value $script:PantheonPillType.value $brush 'Bold'
+        $value.Name = 'Value'; $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = $script:PantheonPillType.valueLine
         [Windows.Documents.Typography]::SetNumeralAlignment($value, [Windows.FontNumeralAlignment]::Tabular)
         foreach ($text in $label,$value) {
             $text.FontFamily = 'Segoe UI Variable Text, Segoe UI'; $text.TextAlignment = 'Center'; $text.TextWrapping = 'NoWrap'
         }
         [void]$stack.Children.Add($label); [void]$stack.Children.Add($value)
         $fit = New-Object Windows.Controls.Viewbox
-        $fit.StretchDirection = 'DownOnly'; $fit.Child = $stack; $cell.Child = $fit
+        $fit.StretchDirection = 'DownOnly'; $fit.Child = $stack
+        # The bar sits outside the Viewbox, so it spans the cell's content width (between the 8 DIP paddings) whatever
+        # the text's width. Its top margin tucks it into the empty descent under the digits.
+        $bar = New-PantheonPillBar $metric.weekly $(if ($metric.stale) { $frame.sub } else { $brush }) ([bool]$metric.stale) ($theme.name -ne 'light')
+        $bar.Margin = New-Object Windows.Thickness(0, $script:PantheonPillType.barGap, 0, 0)
+        $content = New-Object Windows.Controls.StackPanel
+        $content.Name = 'CellContent'; $content.VerticalAlignment = 'Center'
+        # The label's caps sit below its line's top, so the centred block is lifted a little to even the room above the
+        # caps and below the bar.
+        $content.Margin = New-Object Windows.Thickness(0, 0, 0, $script:PantheonPillType.lift)
+        [void]$content.Children.Add($fit); [void]$content.Children.Add($bar)
+        $cell.Child = $content
         [void]$Ui.PillContent.Children.Add($cell)
     }
     Set-PillWidth $Ui
