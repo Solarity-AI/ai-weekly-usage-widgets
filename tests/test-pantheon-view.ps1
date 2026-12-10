@@ -128,6 +128,11 @@ foreach ($width in 360, 1536, 2560) {
             Check "the card wears the rainbow rim and 16 DIP radius at $width px" (
                 $script:UI.Card.BorderBrush -is [Windows.Media.LinearGradientBrush] -and $script:UI.Card.BorderBrush.GradientStops.Count -eq 7 -and
                 $script:UI.Card.CornerRadius.TopLeft -eq 16) $script:UI.Card.CornerRadius
+            # Like the HW card, the overview fills the card edge to edge (up to 1,600 DIP) instead of a narrow centred column.
+            $inner = $script:UI.Card.ActualWidth - $script:UI.Card.Padding.Left - $script:UI.Card.Padding.Right - 2 * $script:UI.Card.BorderThickness.Left
+            $drawn = $script:UI.Card.Child.ActualWidth * $script:PantheonScale
+            Check "the overview fills the card's width at $width px" (
+                $drawn -ge [Math]::Min($inner, 1600 * $script:PantheonScale) - 2) "$drawn of $inner"
         }
     }
 }

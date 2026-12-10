@@ -470,8 +470,9 @@ function Update-PantheonView {
     $ui.CardTitle.Text = 'Pantheon'
     $ui.FooterText.Text = if ($script:Refreshing) { 'Refreshing Olympus readings…' } else { 'Readings from Olympus' }
     $selected = $rows | Where-Object { $_.id -eq $script:PantheonSelected } | Select-Object -First 1
-    # The overview keeps each name within reach of its numbers; the seat detail spreads its 2 columns wider.
-    $ui.Card.Child.MaxWidth = if ($selected) { 1600 } else { 1180 }
+    # Like the HW card, the overview and the seat detail fill the card edge to edge (up to 1,600 DIP), so the
+    # title, the rows and the footer line up with the rainbow rim in both views; the hairlines carry the eye across.
+    $ui.Card.Child.MaxWidth = 1600
     # On a large screen (a 2560 px monitor) the overview is drawn 1.3x larger, so it reads like the laptop's
     # instead of a small table in a sea of space. The seat detail and token setup keep their own sizes.
     $script:PantheonScale = if (-not $selected -and -not $needsToken -and $script:CardLayout.width -ge 1800) { 1.3 } else { 1.0 }
@@ -550,8 +551,8 @@ function Update-PantheonView {
     $line = New-Object Windows.Controls.Border
     $line.Height = 1; $line.Background = $frame.rule; [void]$list.Children.Add($line)
     $hues = Get-PantheonHueMap $rows
-    # Rows are at least 60 DIP and share the card's spare height (up to 84 DIP), so the list fills the screen.
-    $rowHeight = [Math]::Max(60, [Math]::Min(84, [Math]::Floor(($script:CardLayout.height / $script:PantheonScale - 180) / [Math]::Max(1, $rows.Count))))
+    # Rows are at least 60 DIP and share the card's spare height (up to 92 DIP), so the list fills the screen.
+    $rowHeight = [Math]::Max(60, [Math]::Min(92, [Math]::Floor(($script:CardLayout.height / $script:PantheonScale - 180) / [Math]::Max(1, $rows.Count))))
     # A row may expire between collector polls. Fresh rows always precede unknowns.
     foreach ($seat in @($fresh) + @($rows | Where-Object { -not $freshIds.ContainsKey($_.id) })) {
         $hue = $frame.hues[$hues[[string]$seat.seatId]]

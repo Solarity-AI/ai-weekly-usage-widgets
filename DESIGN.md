@@ -38,12 +38,12 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
 
 Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview is a list of
 seats, highest weekly usage first, with 4 columns: Account, Weekly, 5-hour and Score. Each row is at least 60 DIP
-(sharing the card's spare height, up to 84 DIP) with a 1 DIP rule under it; it holds a 10 DIP dot in the account’s hue, the account
+(sharing the card's spare height, up to 92 DIP) with a 1 DIP rule under it; it holds a 10 DIP dot in the account’s hue, the account
 name and a muted sub-line: the machine, the pace word in its status colour, "resets Fri 09:51" and "read 3m ago"
 ("saved reading from 2h 0m ago" when the reading is old). The 3 numbers sit in fixed columns on the right, bold,
 right-aligned and tabular, in the level colours. There is no hero block and no progress bar; the title row holds the
-logo dot, the title and the "8 seats · 9 limits" chip. The overview is at most 1,180 DIP wide (centred), so each name
-stays within reach of its numbers; the seat detail keeps 1,600. From a 1,800 DIP wide card (a 2560 px
+logo dot, the title and the "8 seats · 9 limits" chip. Like the HW card, the overview and the seat detail fill the card
+edge to edge (at most 1,600 DIP, centred), so the title, rows and footer line up with the rim in both views. From a 1,800 DIP wide card (a 2560 px
 monitor) the overview is drawn 1.3× larger so it reads like the laptop’s. Below 760 DIP the weekly share sits right of the name
 and the 5-hour share and score go on a line under it.
 The taskbar pill shows each account’s label (in its hue) over its weekly percentage, in descending weekly usage order,
