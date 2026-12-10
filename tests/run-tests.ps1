@@ -2,16 +2,15 @@
 # SPDX-License-Identifier: LicenseRef-Solarity-AI-Use
 <#
 .SYNOPSIS
-    Runs every check: generated files up to date, packaging, the release updater, then the Claude, Codex,
-    Antigravity and Pantheon test suites.
+    Runs every check: generated parts up to date, packaging, the release updater, then the widget core and
+    Pantheon test suites.
 .DESCRIPTION
-    Simulated tests only: fake sign-in folders with placeholder values, fake CLIs, a fake Antigravity language server
-    on 127.0.0.1, no other network, nothing installed.
+    Simulated tests only: fixture readings and fake collectors, no network, nothing installed.
     Run it in Windows PowerShell 5.1 (it needs WPF):
-        powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 [-Suite All|Claude|Codex|Antigravity|Pantheon]
+        powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 [-Suite All|Core|Pantheon]
     -Suite runs one widget's suite (the shared checks always run). An installed, running widget can stay open (own app name, mutex and LOCALAPPDATA).
 #>
-param([ValidateSet('All', 'Claude', 'Codex', 'Antigravity', 'Pantheon')][string]$Suite = 'All')
+param([ValidateSet('All', 'Core', 'Pantheon')][string]$Suite = 'All')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) ('usage-widget-tests-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -69,13 +68,11 @@ if ($LASTEXITCODE -ne 0) { ($out -split "`r?`n") | Where-Object { $_ -match '^FA
 else { Write-Host ('Release updater OK ({0} checks)' -f ([regex]::Matches($out, '(?m)^PASS ')).Count) }
 
 $suites = @(
-    @{ name = 'Claude'; file = 'test-claude.ps1'; dir = 'claude-usage-widget' },
-    @{ name = 'Codex';  file = 'test-codex.ps1';  dir = 'codex-usage-widget' },
-    @{ name = 'Antigravity'; file = 'test-antigravity.ps1'; dir = 'antigravity-usage-widget' },
+    @{ name = 'Core'; file = 'test-widget-core.ps1'; dir = 'pantheon-widget' },
     @{ name = 'Pantheon'; file = 'test-pantheon.ps1'; dir = 'pantheon-widget' }
 )
 foreach ($s in @($suites | Where-Object { $Suite -eq 'All' -or $_.name -eq $Suite })) {
-    $out = & $ps -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $s.file) -Dir (Join-Path $root $s.dir) -Root (Join-Path $work $s.dir) 2>&1 | Out-String -Width 250
+    $out = & $ps -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $s.file) -Dir (Join-Path $root $s.dir) -Root (Join-Path $work $s.name) 2>&1 | Out-String -Width 250
     $sum = [regex]::Match($out, 'PASS=(\d+) FAIL=(\d+)')
     if (-not $sum.Success) { Write-Host $out; Write-Host "FAIL $($s.name) suite did not finish"; $fail++; continue }
     ($out -split "`r?`n") | Where-Object { $_ -match '^FAIL\s' } | ForEach-Object { Write-Host $_.TrimEnd() }
