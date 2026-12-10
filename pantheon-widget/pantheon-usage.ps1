@@ -200,6 +200,9 @@ function Get-PantheonRows($Seats, $Readings, $Previous, [long]$Now, [bool]$Unava
             $useLive = $best -and ($null -eq $cached -or $best.observed -ge $cachedTime)
             $observed = if ($useLive) { $best.observed } else { $cachedTime }
             $weekly = if ($useLive) { $best.weekly } else { $cached }
+            # Even without a reset timestamp, a weekly observation expires after a full week.
+            $oldestWeekly = $Now - 604800
+            if ($null -ne $observed -and $observed -le $oldestWeekly) { $weekly = $null }
             $reset = if ($useLive) { $best.reset } else { $old.reset }
             if ($null -eq $reset -and $old.reset -gt $Now) { $reset = $old.reset }
             $stale = $Unavailable -or -not $useLive -or $Now - $observed -gt 1800
@@ -214,11 +217,11 @@ function Get-PantheonRows($Seats, $Readings, $Previous, [long]$Now, [bool]$Unava
             $history = @(if ($old -and ($null -eq $reset -or $reset -gt $Now) -and
                     ($null -eq $reset -or ($null -ne $old.reset -and [Math]::Abs($old.reset - $reset) -le 3600))) {
                 foreach ($point in $old.history) {
-                    if ($point.t -ge $Now - 604800 -and (-not $useLive -or $point.t -lt $observed) -and
+                    if ($point.t -gt $oldestWeekly -and (-not $useLive -or $point.t -lt $observed) -and
                             ($null -eq $reset -or $point.t -ge $reset - 604800)) { $point }
                 }
             })
-            if ($useLive -and $observed -ge $Now - 604800) { $history += [pscustomobject]@{t=$observed; p=$weekly} }
+            if ($useLive -and $null -ne $weekly) { $history += [pscustomobject]@{t=$observed; p=$weekly} }
             # The shared detail card accepts the same scoped-limit shape as the single-seat collectors.
             $scoped = @(if (-not $stale -and $pool -eq 'main') {
                 foreach ($limit in $best.reading.windows) {

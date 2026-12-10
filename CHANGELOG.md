@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Fixed (Windows):** Pantheon clears a weekly percentage after 7 days even when Olympus omits the reset time. The last reading time stays visible.
+
 **Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns with no gap over 160 px and centres the block in the card, which now grows to fill the screen's height; colour is kept for meaning (numbers neutral, amber only for a 90-99% weekly share and a fast pace, red only for a reached limit, cool account dots); a 1 px neutral border replaces the rainbow rim, every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow to 12 DIP over an 8 DIP dot with even spacing.
 
 ## 1.14.0 (2026-12-09)
