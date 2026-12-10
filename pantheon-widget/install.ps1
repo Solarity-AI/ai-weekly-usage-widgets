@@ -429,17 +429,7 @@ else {
         if ($data.status -eq 'ok') { Write-Ok ('Connected: {0} seat rows.' -f @($data.seats).Count) }
         else { Write-Note $data.message }
     }
-    elseif ($code -eq 0 -and $null -ne $data.weekly) {
-        Write-Ok ('Live data OK: {0:0.#}% of the weekly allowance used ({1})' -f (100.0 - [double]$data.weekly.left), $data.source)
-    } elseif ($code -eq 0) {
-        Write-Note 'Connected, but the service reported no weekly window; the widget shows it as unavailable.'
-    } else {
-        $authCodes = @('auth_missing', 'auth_unreadable', 'auth_mode_unsupported', 'auth_malformed', 'auth_expired', 'http_401', 'http_403', 'config_missing', 'codex_home_missing')
-        $msg = $(if ($data.error) { $data.error.message } else { 'unknown error' })
-        if ($data.error -and $authCodes -contains $data.error.code) { Write-Note ('Installed, authentication unavailable: {0}' -f $msg) }
-        elseif ($data.status -eq 'stale') { Write-Note ('Installed, showing stale data ({0}): {1}' -f $data.source, $msg) }
-        else { Write-Note ('Installed, usage data unavailable: {0}' -f $msg) }
-    }
+    else { Write-Note "Collector returned an unexpected reply (exit $code)." }
 }
 
 # The install worked: turn on the daily release check (outside an app sandbox: this run is the real one).

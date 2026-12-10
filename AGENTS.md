@@ -87,4 +87,4 @@ There is no single-test command; the smallest check per change (run each script 
 
 - 1 issue per piece of work, then a branch `feat/<issue>-<slug>` or `fix/<issue>-<slug>`.
 - Commit subjects `feat: … (#<issue>)` or `fix: … (#<issue>)`; the pull request body says `Fixes #<issue>`.
-- Squash merge once CI is green. Releases: push a `v<version>` tag on the merge commit; the **Release** workflow publishes.
+- Squash merge once CI is green. Releases: merging a new numbered `CHANGELOG.md` heading to `main` makes the **Release** workflow publish it (a `v<version>` tag push also works).

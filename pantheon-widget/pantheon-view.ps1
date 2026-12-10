@@ -1106,8 +1106,10 @@ function Update-PantheonPillVisual {
         $content = New-Object Windows.Controls.StackPanel
         $content.Name = 'CellContent'; $content.VerticalAlignment = 'Center'
         # The label's caps sit below its line's top, so the centred block is lifted a little to even the room above the
-        # caps and below the bar.
-        $content.Margin = New-Object Windows.Thickness(0, 0, 0, $script:PantheonPillType.lift)
+        # caps and below the bar. A negative top margin places it exactly where a bottom margin would, but shrinks
+        # the cell instead of growing it: at 110 % display scale layout rounding grew a bottom margin until the cell
+        # (32.6 DIP) overflowed the 32 DIP inside the pill's rim.
+        $content.Margin = New-Object Windows.Thickness(0, -$script:PantheonPillType.lift, 0, 0)
         [void]$content.Children.Add($fit); [void]$content.Children.Add($bar)
         $cell.Child = $content
         [void]$Ui.PillContent.Children.Add($cell)

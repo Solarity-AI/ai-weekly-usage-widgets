@@ -211,7 +211,7 @@ footer a{color:var(--dim)}
 <section class="band">
   <div class="wrap">
     <h2>Questions</h2>
-    <details><summary><span>Where do the numbers come from?</span></summary><p>Each machine's collector sends its quota readings to Olympus. Pantheon reads them with your read-only token and matches them to the seats listed in Company Dashboard, so it never connects to the machines themselves.</p></details>
+    <details id="privacy"><summary><span>Where do the numbers come from?</span></summary><p>Each machine's collector sends its quota readings to Olympus. Pantheon reads them with your read-only token and matches them to the seats listed in Company Dashboard, so it never connects to the machines themselves.</p></details>
     <details><summary><span>What happened to the separate Claude, Codex and Antigravity widgets?</span></summary><p>Pantheon replaces them: it shows every account in 1 pill. If one of the older widgets is still installed, remove it with its own uninstaller, for example <code>%LOCALAPPDATA%\ClaudeUsageWidget\uninstall.ps1</code>.</p></details>
     <details><summary><span>Why does the installer use <code>-ExecutionPolicy&nbsp;Bypass</code>?</span></summary><p>Windows blocks unsigned scripts by default. The flag applies to that one command only; it changes no system setting and needs no admin rights.</p></details>
     <details><summary><span>How accurate is the run-out time?</span></summary><p>It is an estimate from the readings, using each account's recent speed, so it moves as use changes. It isn't an official forecast.</p></details>

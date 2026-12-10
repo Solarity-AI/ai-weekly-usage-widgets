@@ -3021,59 +3021,6 @@ function Format-SnoozeEnd {
     return $l.ToString('ddd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
 }
 
-function Find-BundledClaudeCli {
-    # The Claude desktop app ships its own Claude Code (Code tab) but never puts it on PATH or in ~\.local\bin:
-    # %LOCALAPPDATA%\Claude-Data\claude_<id>\claude-code\<version>\<hash>\claude.exe (Store/MSIX install) or
-    # %APPDATA%\Claude\claude-code\<version>\<hash>\claude.exe. Newest version wins.
-    $roots = @(
-        (Join-Path $env:LOCALAPPDATA 'Claude-Data\claude_*\claude-code'),
-        (Join-Path $env:APPDATA 'Claude\claude-code'),
-        (Join-Path $env:LOCALAPPDATA 'Packages\Claude_*\LocalCache\Roaming\Claude\claude-code')
-    )
-    $found = foreach ($r in $roots) { Get-ChildItem -Path (Join-Path $r '*\*\claude.exe') -File -ErrorAction SilentlyContinue }
-    $best = $found | Sort-Object @{ Expression = { $v = $null; if ([version]::TryParse($_.Directory.Parent.Name, [ref]$v)) { $v } else { [version]'0.0' } } }, LastWriteTimeUtc -Descending | Select-Object -First 1
-    if ($null -ne $best) { return $best.FullName }
-    return $null
-}
-
-function Find-SignInCli {
-    # The official CLI's interactive sign-in for this product: claude "auth login" / codex "login".
-    # Antigravity has no sign-in command: it signs in inside the Antigravity app (the menu item is hidden).
-    if ($script:ProductKey -eq 'antigravity') { return $null }
-    if ($script:ProductKey -eq 'claude') {
-        $c = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
-        if (Test-Path -LiteralPath $c -PathType Leaf) { return @{ exe = $c; args = 'auth login'; name = 'Claude Code' } }
-        $cmd = Get-Command 'claude.exe', 'claude.cmd' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($null -ne $cmd) { return @{ exe = $cmd.Source; args = 'auth login'; name = 'Claude Code' } }
-        $b = Find-BundledClaudeCli
-        if ($b) { return @{ exe = $b; args = 'auth login'; name = 'Claude Code' } }
-        return $null
-    }
-    try {
-        $pkg = Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction Stop | Sort-Object Version -Descending | Select-Object -First 1
-        if ($null -ne $pkg) { $c = Join-Path $pkg.InstallLocation 'app\resources\codex.exe'; if (Test-Path -LiteralPath $c -PathType Leaf) { return @{ exe = $c; args = 'login'; name = 'Codex' } } }
-    } catch { }
-    $cmd = Get-Command 'codex.exe', 'codex.cmd' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -ne $cmd) { return @{ exe = $cmd.Source; args = 'login'; name = 'Codex' } }
-    return $null
-}
-
-function Start-SignIn {
-    # Opens the official CLI's sign-in in its own console window; the widget refreshes when that window closes.
-    if ($null -ne $script:SignInProc -and -not $script:SignInProc.HasExited) { return }
-    $cli = Find-SignInCli
-    if ($null -eq $cli) {
-        [void][Windows.MessageBox]::Show(('The {0} command-line tool was not found on this PC, so the widget cannot open its sign-in. Sign in from the {0} app instead; the widget picks it up on its next refresh.' -f $script:ProductName), $script:WindowTitle, 'OK', 'Information')
-        return
-    }
-    try {
-        $script:SignInProc = Start-Process -FilePath $cli.exe -ArgumentList $cli.args -WorkingDirectory $env:USERPROFILE -PassThru
-        Write-Log "sign-in opened ($($cli.name))"
-    } catch {
-        [void][Windows.MessageBox]::Show(("The sign-in could not be opened: {0}" -f $_.Exception.Message), $script:WindowTitle, 'OK', 'Warning')
-    }
-}
-
 function Set-MenuTheme {
     $T = Get-ThemeBrushes
     $map = @{ MenuBg = 'menuBgB'; MenuLine = 'lineB'; MenuFg = 'fgB'; MenuDim = 'dimB'; MenuHover = 'menuHoverB'; MenuAccent = 'accentB' }
@@ -3876,7 +3823,7 @@ function Initialize-Menu {
         $scoreItem.add_Click({ Show-PantheonTokenDialog -Kind scores })
         $script:Menu.Items.Insert($script:Menu.Items.IndexOf($m.MenuSignIn) + 1, $scoreItem)
         foreach ($key in 'MenuPill','MenuDetails','MenuAlertRunOut','MenuSnoozeReset') { $m[$key].Visibility = 'Collapsed' }
-    } else { $m.MenuSignIn.add_Click({ Start-SignIn }) }
+    }
     if ($script:ProductKey -eq 'antigravity') {
         # Antigravity has no web usage page and no sign-in command: the link opens its plans page.
         $m.MenuOpen.Header = '_Open Antigravity plans page'
@@ -3925,7 +3872,7 @@ function Initialize-Menu {
     $m.MenuStartup.add_Click({ Set-StartWithWindows (-not (Test-Path -LiteralPath $script:ShortcutPath)) })
     $m.MenuLog.add_Click({ try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f $script:AppDir) } catch { Write-Log 'could not open data folder' } })
     $m.MenuUninstall.add_Click({
-        $msg = ('Remove the {0} usage widget from this PC?{1}{1}This stops it, removes it from Windows startup and the Start menu, and deletes its folder (settings and history included). Your {0} sign-in is not touched.' -f $script:ProductName, [Environment]::NewLine)
+        $msg = ('Remove the {0} usage widget from this PC?{1}{1}This stops it, removes it from Windows startup and the Start menu, and deletes its folder (settings, history and the saved tokens included). Olympus itself is not touched.' -f $script:ProductName, [Environment]::NewLine)
         if ([Windows.MessageBox]::Show($msg, $script:WindowTitle, 'YesNo', 'Question') -ne 'Yes') { return }
         try {
             Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -WorkingDirectory $env:USERPROFILE -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $script:UninstallPath), '-Quiet')
@@ -3960,42 +3907,9 @@ if ($script:ProductKey -eq 'pantheon') {
 $script:TestExit = 0
 
 function New-RenderData {
-    # Fixture readings for --render, relative to now, in the collector's JSON shape (round-tripped through JSON
-    # so the widget sees exactly the types a real reading has).
+    # Fixture readings for --render: Pantheon's own render data (the retired single-account widgets' fixtures are gone).
     param([string]$Kind, [DateTime]$Now)
-    if ($script:ProductKey -eq 'pantheon') { return (New-PantheonRenderData $Kind $Now) }
-    if ($Kind -eq 'loading') { return $null }
-    $iso = { param($t) $t.ToString('yyyy-MM-ddTHH:mm:ssZ', $script:Inv) }
-    $win = { param($used, $secs, $resets) [ordered]@{ used = [double]$used; left = [double](100 - $used); window_seconds = [long]$secs; resets_at = (& $iso $resets) } }
-    $wk = 42; $ss = 18
-    if ($Kind -eq 'heavy') { $wk = 88; $ss = 95 }
-    $wReset = $Now.AddDays(3).AddHours(5); $sReset = $Now.AddHours(2).AddMinutes(10)
-    $d = [ordered]@{
-        schema_version = 1; weekly = (& $win $wk 604800 $wReset); session = (& $win $ss 18000 $sReset); scoped = @(); plan = 'pro'
-        extra_usage = $null; fetched_at = (& $iso $Now.AddSeconds(-40)); status = 'ok'; source = 'live'; stale = $false; age_seconds = 40
-        account_verified = $true; limit_reached = $null; unclassified = @(); reset_passed = @(); notice = $null; account_warning = $null
-        error = $null; collected_at = (& $iso $Now)
-    }
-    # Per-model limits: every one is a row of its own (the card never cuts the list).
-    $models = @(switch ($script:ProductKey) {
-        'claude' { @(@('seven_day_opus', 'Opus', 'weekly', 0.6, 604800), @('seven_day_sonnet', 'Sonnet', 'weekly', 0.35, 604800), @('seven_day_fable', 'Fable', 'weekly', 0.15, 604800)) }
-        'codex' { , @('codex_mini_week', 'GPT-5-Codex-Mini', 'weekly', 0.3, 604800) }
-        default { @(@('claude_gpt_week', ('Claude and GPT ' + [char]0x00B7 + ' week'), 'weekly', 0.5, 604800), @('claude_gpt_5h', ('Claude and GPT ' + [char]0x00B7 + ' 5 hours'), 'session', 0.4, 18000)) }
-    })
-    $d.scoped = @(foreach ($mo in $models) {
-        $sc = & $win ([Math]::Round($wk * $mo[3])) $mo[4] $(if ($mo[4] -eq 18000) { $sReset } else { $wReset })
-        $sc.id = $mo[0]; $sc.name = $mo[1]; $sc.kind = $mo[2]
-        $sc
-    })
-    if ($Kind -eq 'stale') {
-        $d.source = 'cache'; $d.stale = $true; $d.status = 'stale'; $d.fetched_at = (& $iso $Now.AddHours(-3)); $d.age_seconds = 10800
-        $d.error = [ordered]@{ code = 'http_429'; http_status = 429; message = ('The {0} usage service is rate-limiting requests; retrying in 4 minutes.' -f $script:ProductName) }
-    }
-    if ($Kind -eq 'signin') {
-        $d.weekly = $null; $d.session = $null; $d.scoped = @(); $d.status = 'unavailable'; $d.source = 'none'; $d.fetched_at = $null; $d.age_seconds = $null
-        $d.error = [ordered]@{ code = 'auth_expired'; http_status = $null; message = ('The {0} sign-in on this PC expired.' -f $script:ProductName) }
-    }
-    return ((ConvertTo-Json -InputObject $d -Depth 6) | ConvertFrom-Json)
+    return (New-PantheonRenderData $Kind $Now)
 }
 
 function New-RenderHistory {

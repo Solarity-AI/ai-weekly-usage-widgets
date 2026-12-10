@@ -120,6 +120,16 @@ function Test-PantheonRefused($ErrorRecord) {
     return ($code -in 401,403 -or [string]$ErrorRecord.Exception.Message -match '\((401|403)\)')
 }
 
+# A failure the snapshot survives goes to stderr as "warn: <where> <HTTP status or error type>", which the widget
+# logs, so the cause is not lost. Never the message or the reply body: they can echo a token.
+function Write-PantheonWarn([string]$Where, $ErrorRecord) {
+    $why = ''
+    try { $why = [string][int]$ErrorRecord.Exception.Response.StatusCode } catch { $why = '' }
+    if ((-not $why -or $why -eq '0') -and [string]$ErrorRecord.Exception.Message -match '\((\d{3})\)') { $why = $Matches[1] }
+    if (-not $why -or $why -eq '0') { $why = $ErrorRecord.Exception.GetType().Name }
+    try { [Console]::Error.WriteLine("warn: $Where $why") } catch { $null = $_ }
+}
+
 function Get-PantheonReadings([Security.SecureString]$Token) {
     $request = @{ jsonrpc='2.0'; id=1; method='tools/call'; params=@{
         name='olympus_ai_usage'; arguments=@{crossDomain=$true}
@@ -343,6 +353,7 @@ function Get-PantheonSnapshot([bool]$Refresh) {
     }
     try { $seats = @(Get-PantheonRegistry $folder $Refresh) }
     catch {
+        Write-PantheonWarn 'registry' $_
         $state.status = 'error'; $state.message = 'Seat registry unavailable. Sign in to GitHub CLI with access to Company Dashboard, or set PANTHEON_REGISTRY_DIR to its local checkout.'
         return $state
     }
@@ -350,6 +361,7 @@ function Get-PantheonSnapshot([bool]$Refresh) {
     $previous = Read-PantheonCache $file
     try { $readings = @(Get-PantheonReadings $token) }
     catch {
+        Write-PantheonWarn 'olympus' $_
         if (Test-PantheonRefused $_) {
             $state.status = 'unauthorized'; $state.message = 'Olympus refused the token. Add a current read-only token with olympus.read access.'
         } else {
@@ -361,7 +373,7 @@ function Get-PantheonSnapshot([bool]$Refresh) {
     $state.seats = @(Get-PantheonRows $seats $readings $previous.seats $now ($state.status -ne 'ok'))
     if ($state.status -eq 'ok') { Write-PantheonCache $file @{ seats=$state.seats } }
     try { $scores = Get-PantheonScoreState $folder $Refresh $now }
-    catch { $scores = @{ status='unavailable'; message='Scores for today are unavailable right now.'; byId=@{} } }
+    catch { Write-PantheonWarn 'scores' $_; $scores = @{ status='unavailable'; message='Scores for today are unavailable right now.'; byId=@{} } }
     $state.scoresStatus = $scores.status
     $state.scoresMessage = $scores.message
     # Both Antigravity pool rows belong to one seat, so they share its score.
