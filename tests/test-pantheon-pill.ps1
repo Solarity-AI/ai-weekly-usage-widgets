@@ -24,13 +24,17 @@
         $text = $metrics.value -join ' '
         Check "weekly-only pill uses the higher pool, keeps zero, marks old data, compact=$compact" ($text -eq '93% 84% 84% 58%* 0% — —') $text
         $colors = $metrics.level -join ' '
-        Check "pill uses family levels, compact=$compact" ($colors -eq 'red orange orange amber green gray gray') $colors
+        Check "pill uses the level ramp, red only for a reached limit, compact=$compact" ($colors -eq 'orange orange orange amber green gray gray') $colors
         $desc = [Windows.Automation.AutomationProperties]::GetName($pv.UI.Pill)
         Check "accessible pill gives full names and reading age, compact=$compact" ($desc -like '*Hyperion 93% weekly*Orion 58% weekly, last read 2h 0m ago*' -and $desc -notlike '*99%*') $desc
-        $cells = $pv.UI.PillContent.Children
+        $cells = @($pv.UI.PillContent.Children | Where-Object { $_ -is [Windows.Controls.Border] })
+        $hairlines = @($pv.UI.PillContent.Children | Where-Object { $_ -is [Windows.Shapes.Rectangle] })
         $actualText = @($cells | ForEach-Object { $_.Child.Child.Children[1].Text }) -join ' '
         Check "visible pill cells render all weekly values with the level brush, compact=$compact" (
-            $actualText -eq $text -and $cells[0].Child.Child.Children[1].Foreground -eq $theme.redChipB) $actualText
+            $actualText -eq $text -and $cells[0].Child.Child.Children[1].Foreground -eq $theme.orangeChipB) $actualText
+        Check "a 1 DIP inset hairline sits between cells and the side padding is even, compact=$compact" (
+            $hairlines.Count -eq $cells.Count - 1 -and @($hairlines | Where-Object { $_.Width -ne 1 -or $_.Height -ge 35 }).Count -eq 0 -and
+            @($cells | Where-Object { $_.Padding.Left -ne $_.Padding.Right -or $_.Padding.Left -lt 8 }).Count -eq 0) "$($hairlines.Count) hairlines"
         $scoredRows = @($rows | ForEach-Object { $copy = @{} + $_; $copy.score = [pscustomobject]@{score=12; band='red'; parts=@()}; $copy })
         Set-PantheonPillState @{} $scoredRows $theme @{status='ok'; scoresStatus='ok'} $time.UtcDateTime
         $scoredMetrics = $script:PillState.metrics
@@ -42,7 +46,7 @@
         Check "pill expands to its measured cells, compact=$compact" ($pv.UI.Pill.DesiredSize.Width -ge $cells.Count * 36) $pv.UI.Pill.DesiredSize.Width
         Set-PantheonPillState @{} @() $theme @{status='no_token'} $time.UtcDateTime
         Check "token setup replaces the previous account cells, compact=$compact" (
-            $cells.Count -eq 1 -and $cells[0].Text -eq 'Pantheon · Add token') $cells[0].Text
+            $pv.UI.PillContent.Children.Count -eq 1 -and $pv.UI.PillContent.Children[0].Text -eq 'Pantheon · Add token') $pv.UI.PillContent.Children[0].Text
         $pv.Win.Close()
     }
     [array]::Reverse($rows)
@@ -57,10 +61,12 @@
     $pv = New-PillVisual; $script:Pills = @($pv); $script:Settings = @{compact=$false}
     Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
     $first = $pv.UI.PillContent.Children[0].Child.Child
-    Check 'pill cells lead with a bold 20 DIP weekly share under the account label in its hue' (
+    $head = $first.Children[0]
+    Check 'pill cells lead with a bold 20 DIP weekly share under a hue dot and a muted account label' (
         $first.Children[1].FontSize -eq 20 -and $first.Children[1].FontWeight -eq [Windows.FontWeights]::Bold -and
-        [string]$first.Children[0].Foreground -eq ('#FF' + $script:PillState.metrics[0].hue.TrimStart('#')) -and
-        $pv.UI.Pill.BorderBrush.GradientStops.Count -eq 7) "$($first.Children[1].FontSize) $($first.Children[0].Foreground)"
+        [string]$head.Children[0].Fill -eq ('#FF' + $script:PillState.metrics[0].hue.TrimStart('#')) -and
+        $head.Children[1].Foreground -eq (Get-PantheonFrame $theme.name).sub -and
+        $pv.UI.Pill.BorderBrush.GradientStops.Count -eq 7) "$($first.Children[1].FontSize) $($head.Children[1].Foreground)"
     $pv.Win.Close()
     $script:Pills = @()
 }
