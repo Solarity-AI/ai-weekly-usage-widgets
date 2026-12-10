@@ -75,6 +75,18 @@ $lost = $offline | Where-Object id -eq 'beta'
 Check 'failed transport keeps prior last-read times and historical measurements' ($lost.stale -and $lost.weekly -eq 76 -and $lost.lastRead -eq $now-60 -and $lost.history.Count -eq 1) $lost.lastRead
 $expired = @(Get-PantheonRows $seats @() $rows ($now + 7200) $true | Where-Object id -eq 'beta')[0]
 Check 'at the reset an offline seat discards its previous week chart' ($expired.history.Count -eq 0 -and $expired.stale -and $null -eq $expired.weekly) $expired.history.Count
+$undated = Reading 'station-a' 'codex' 604799 @((Window 'Week' 'weekly' 99)) $null
+$undated.windows[0].resetsAt = $null
+$lastWeek = Get-PantheonRows $seats @($undated) @() $now $false | Where-Object id -eq 'beta'
+Check 'a saved weekly share without a reset is available just inside one week' ($lastWeek.stale -and $lastWeek.weekly -eq 99 -and $lastWeek.history.Count -eq 1) $lastWeek.weekly
+$expiredSources = @{
+    Olympus = Get-PantheonRows $seats @($undated) @() ($now+1) $false | Where-Object id -eq 'beta'
+    Cache = Get-PantheonRows $seats @() @($lastWeek) ($now+1) $true | Where-Object id -eq 'beta'
+}
+foreach ($source in $expiredSources.Keys) {
+    $row = $expiredSources[$source]
+    Check "$source weekly share and chart expire at one week while the last read remains known" ($null -eq $row.weekly -and $row.history.Count -eq 0 -and $row.stale -and $row.lastRead -eq $now-604799) $row.lastRead
+}
 $t = $rows | Where-Object id -eq 'beta'
 $next = @(Get-PantheonRows $seats $readings $rows $now $false | Where-Object id -eq 'beta')[0]
 Check 'same reading is never appended twice to history' ($next.history.Count -eq 1 -and $next.history[0].t -eq $t.lastRead) $next.history.Count
