@@ -37,26 +37,29 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
 - Each section leads with its verdict (share used, *On pace*, the limit's share used), details after.
 
 Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview is a list of
-seats, highest weekly usage first, with 4 columns: Account, Weekly, 5-hour and Score. The account column fits its
-longest name or sub-line plus 48 screen pixels; Weekly, 5-hour and Score share the rest of the card's width in 3 equal
-columns, but never so wide that the account text and the Weekly block, or 2 adjacent number blocks, sit more than 160
+seats, highest weekly usage first, with 5 columns: Account, Weekly, Resets, 5-hour and Score (#505). The account column fits its
+longest name or sub-line plus 48 screen pixels; Weekly, Resets, 5-hour and Score share the rest of the card's width in 4 equal
+columns, but never so wide that the account text and the Weekly block, or 2 adjacent value blocks, sit more than 160
 screen pixels apart; the arrow column takes the rest, its arrow at the card's right edge (`Get-PantheonColumns`). The
 columns abut (no gap between 2 adjacent columns) and the rows' rules fill the card from edge to edge, so no outer margin
-passes 48 screen pixels (about 22 on both sides: the card's padding and hairline). Each number column's values and its
+passes 48 screen pixels (about 22 on both sides: the card's padding and hairline). Each value column's values and its
 header share 1 right-aligned box (tabular digits line up by place), as wide as the wider of the 2 and centred in its
-column, so each header ends exactly on its values' right edge and the 3 blocks are spread evenly. The title row and footer share the list's edges. From a 760 DIP
+column, so each header ends exactly on its values' right edge and the 4 blocks are spread evenly. The title row and footer share the list's edges. From a 760 DIP
 card the overview grows with the screen until its rows (about 54 DIP each) fill the card's height, from 1× up to 2.4×
 (`Get-PantheonScale`), lowered only when the columns' content would not fit the width: about 1.3× on a 1536 × 960
 laptop and 2× on a 2560 × 1440 monitor. Each row is at least 52 DIP; the
 rows share the list’s height (up to 92 DIP each). Every row, the last one too, ends in the same 1 DIP rule that runs
 straight to both ends (square row corners, so the rule does not bend or thin at its ends), and the footer sits right
 under the last rule with no second hairline and no empty band. A row holds a 10 DIP dot in the account’s hue, the
-account name and a muted sub-line: the machine, the pace word, "resets Fri 09:51" and "read 3m ago" ("saved reading
-from 2h 0m ago" when the reading is old). All 3 numbers are bold; the weekly share (19 DIP) leads the 5-hour share
-and the score (16 DIP). There is no hero block and no progress bar; the title row holds the logo dot, the title and the
+account name and a muted sub-line: the machine, the pace word and "read 3m ago" ("saved reading from 2h 0m ago" when
+the reading is old). Resets is the seat's weekly reset in the PC's local time, "Fri 09:51" (16 DIP semibold, neutral
+text, not a level colour; a muted dash when unknown or already passed), each pool of a shared seat with its own; it is
+said once, so the sub-line no longer repeats it. The 3 shares and the score are bold; the weekly share (19 DIP) leads
+the 5-hour share and the score (16 DIP). There is no hero block and no progress bar; the title row holds the logo dot, the title and the
 "8 seats · 9 limits" chip; the logo dot's centre sits on the rows' dot column, the title starts where the account names start, the chip ends where the rows' rules end, and the footer starts at the dot column. The seat detail keeps a centred
-reading area of at most 1,600 DIP at 1×. Below 760 DIP the weekly share sits right of the name and the 5-hour share and
-score go on a line under it.
+reading area of at most 1,600 DIP at 1×. Below 760 DIP the weekly share sits right of the name and "Resets Fri 09:51",
+the 5-hour share and the score go on a line under it (each label wraps with its value); the sub-line breaks before
+"read 3m ago".
 
 - **Level colours (#457):** every share is in the level ramp: green up to 50% used, amber above 50%, orange above 75%
   and red only at 100%, when the limit is reached (`Get-PantheonLevel`, `Get-PantheonLevelBrush`); a 0% share and no
@@ -105,12 +108,18 @@ level ramp); a design pass never turns them neutral or grey, even for a "colour 
 - **Contrast:** every text colour, each pill label hue included, reaches 4.5:1 on the card and the pill in both themes
   (`tests/test-pantheon-view.ps1`).
 - **Type (DIP, before the overview’s scale):** title 20 bold; column headers 12 semibold caps, muted; account 16 bold;
-  sub-line 14.7 (14 narrow); weekly 19 bold; 5-hour and Score 16 bold; arrow 24; footer 15 muted. Pill: label 11.5
-  bold caps in the account’s hue, weekly share 19.5 bold in its level colour.
-- **Pill cells:** a hue label over the number, no meter (a number and a meter do not both fit the 35 DIP pill); the 13
-  and 19 DIP lines fill the 32 DIP inside the rim, centred; 8 DIP padding on both sides so digits never touch a
-  hairline, and a 1 DIP hairline 20 DIP tall, inset from the rim as on the HW pill, between cells. The pill shows the
-  weekly share only.
+  sub-line 14.7 (14 narrow); weekly 19 bold; resets 16 semibold, neutral; 5-hour and Score 16 bold; arrow 24; footer
+  15 muted. Pill: label 11.5 bold caps in the account’s hue (10.5 DIP line), weekly share 18 bold in its level colour
+  (17 DIP line), bar 3 DIP.
+- **Pill cells (owner request, #505):** a hue label over the number over a small bar, as on the HW pill
+  (`New-PantheonPillBar`). The bar spans the cell's content width (between the 8 DIP side paddings), 3 DIP tall with
+  fully rounded ends (HW draws 2.6), filled from the left to the weekly share (0–100%), never narrower than it is tall,
+  on HW's track (#FFFFFF at 14% dark, #111827 at 18% light). The fill is a gradient within the number's own colour (the
+  level ramp and the pace cue: an amber number has an amber bar), from 65% to full opacity; an old reading (`*`) has a
+  muted fill and no reading is the track alone. The 10.5, 17 and 3 DIP lines (the bar tucked 0.5 DIP into the digits'
+  empty descent) fit the 32 DIP inside the 35 DIP pill's rim, centred and lifted 0.75 DIP so the room above the caps
+  matches the room under the bar; 8 DIP padding on both sides so digits and bars never touch a hairline, and a 1 DIP
+  hairline 20 DIP tall, inset from the rim as on the HW pill, between cells. The pill shows the weekly share only.
 - **No progress bars** in the overview (owner rule): the HW card’s bars are not copied.
 
 ## Tokens
