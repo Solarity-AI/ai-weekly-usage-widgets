@@ -283,8 +283,11 @@ try {
         @($refused.seats | Where-Object { $null -ne $_.score }).Count -eq 0) $refused.scoresStatus
     # QA-01: a refused Olympus token is its own state, not a connection problem, and the saved rows stay as last known.
     $script:dashMode = 'ok'; $script:olympusMode = '401'
-    $olympusRefused = Get-PantheonSnapshot $true
+    $stderr = New-Object IO.StringWriter; $realErr = [Console]::Error; [Console]::SetError($stderr)
+    try { $olympusRefused = Get-PantheonSnapshot $true } finally { [Console]::SetError($realErr) }
     $script:olympusMode = 'ok'
+    Check 'a failed Olympus read leaves a warn: line with its cause on stderr for the widget log, never a token' (
+        [string]$stderr -match '(?m)^warn: olympus 401' -and [string]$stderr -notmatch '(?i)bearer|token') ([string]$stderr)
     Check 'TC-434 a refused Olympus token says so and keeps the saved rows as stale' (
         $olympusRefused.status -eq 'unauthorized' -and $olympusRefused.message -and $olympusRefused.seats.Count -eq 5 -and
         @($olympusRefused.seats | Where-Object { -not $_.stale }).Count -eq 0) $olympusRefused.status

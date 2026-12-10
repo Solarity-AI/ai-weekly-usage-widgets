@@ -108,7 +108,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\ClaudeUsa
 
 An installed widget can keep running while the tests run: they use their own app name and a fake `LOCALAPPDATA`. Scripts must stay compatible with Windows PowerShell 5.1 and saved as UTF-8 with BOM.
 
-**Releasing a version:** raise `$script:Version` in `pantheon-widget\pantheon-widget.ps1`, add a section for it at the top of `CHANGELOG.md`, merge, then tag the merge commit `v<version>`. The **Release** workflow tests again, builds the zip and `SHA256SUMS.txt` (`tools\package.ps1`), and publishes the release with that version's changelog section as its notes.
+**Releasing a version:** raise `$script:Version` in `pantheon-widget\pantheon-widget.ps1`, add a section for it at the top of `CHANGELOG.md` and merge. Merging the new numbered heading to `main` starts the **Release** workflow (a `v<version>` tag push still works too); it tests again, builds the zip and `SHA256SUMS.txt` (`tools\package.ps1`), and publishes the release with that version's changelog section as its notes.
 
 ## License
 

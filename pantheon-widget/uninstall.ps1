@@ -8,8 +8,8 @@
     Removes the "Pantheon Usage Widget watchdog" scheduled task and the daily "Pantheon usage widget release update"
     task (with its folder in %LOCALAPPDATA%\Solarity\widget-updates), stops only the Pantheon widget, removes its
     "Pantheon Usage Widget.lnk" Startup shortcut and Start menu entry, and deletes %LOCALAPPDATA%\PantheonWidget
-    (scripts, settings, history, cache, logs). -KeepData keeps settings and history and removes only the scripts.
-    Your Pantheon sign-in and the source folder are never touched.
+    (scripts, settings, history, cache, logs and the saved Olympus and score tokens). -KeepData keeps settings,
+    history and the tokens and removes only the scripts. Olympus itself and the source folder are never touched.
 
     Like the installer, it re-runs itself once through a temporary Task Scheduler task when started from a shell
     whose %LOCALAPPDATA% is redirected by an app sandbox, so it removes the real files.

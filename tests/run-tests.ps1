@@ -42,6 +42,12 @@ if ($cultureTimes.Count -gt 0) { Write-Host "FAIL culture-dependent time format 
 # Version check and packaging (the same step the release workflow runs).
 & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\package.ps1') | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host 'FAIL packaging or version check (tools\package.ps1)'; $fail++ } else { Write-Host 'Package OK (version, changelog and zips)' }
+# Every file the Release workflow uploads must be one tools\package.ps1 builds: v1.17.0 failed to publish when
+# release.yml still uploaded the retired widgets' zips (#515).
+$uploads = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root '.github\workflows\release.yml')), '(?m)gh release create .*$') |
+    ForEach-Object { [regex]::Matches($_.Value, 'dist\\([\w.-]+)') } | ForEach-Object { $_.Groups[1].Value })
+$notBuilt = @($uploads | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root "dist\$_")) })
+if ($uploads.Count -eq 0 -or $notBuilt.Count -gt 0) { Write-Host "FAIL release.yml uploads files tools\package.ps1 does not build: $($notBuilt -join ', ')"; $fail++ } else { Write-Host "Release uploads OK ($($uploads.Count) files, all built)" }
 # The README inside the zip has no docs\ or macos\ folder beside it: every link must be absolute (QA-09).
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $z = [IO.Compression.ZipFile]::OpenRead((Join-Path $root 'dist\ai-usage-taskbar-widgets.zip'))

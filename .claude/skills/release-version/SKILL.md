@@ -19,6 +19,6 @@ The version lives in 2 places that must match; `tools/package.ps1` and the **Rel
 5. Ship as `AGENTS.md` says: an issue, a branch `feat/<issue>-release-<x.y.z>`, the commit
    `feat: release <x.y.z> (#<issue>)`, a pull request with `Fixes #<issue>`, squash merge once CI is green. The release
    commit touches exactly 2 files: `pantheon-widget/pantheon-widget.ps1` and `CHANGELOG.md`.
-6. Publish: push the tag `v<x.y.z>` on the merge commit. `.claude/settings.json` denies `git push origin v*` to
-   agents, so the tag push is the owner's step unless they run it; the **Release** workflow then tests, packages and
-   publishes the GitHub release.
+6. Publish: the merge does it. A push to `main` whose newest numbered `CHANGELOG.md` heading has no release yet starts
+   the **Release** workflow, which tests, packages and publishes the GitHub release; no tag push is needed (a
+   `v<x.y.z>` tag push still works, but `.claude/settings.json` denies `git push origin v*` to agents).

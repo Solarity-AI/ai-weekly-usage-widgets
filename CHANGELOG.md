@@ -1,10 +1,16 @@
 # Changelog
 
-Each release is listed here, newest first. The version is `$script:Version` in `pantheon-widget\pantheon-widget.ps1`; tagging `v<version>` publishes it as a GitHub release with the downloadable zip.
+Each release is listed here, newest first. The version is `$script:Version` in `pantheon-widget\pantheon-widget.ps1`; merging a new version heading to `main` publishes it as a GitHub release with the downloadable zip.
 
 ## Unreleased
 
 **Fixed (Windows):** Pantheon clears a weekly percentage after 7 days even when Olympus omits the reset time. The last reading time stays visible.
+
+**Fixed (Windows):** on a 110 % display scale the pill's label, number and bar no longer overflow its rim.
+
+**Fixed (Windows):** the uninstaller says that it deletes the saved Olympus and score tokens with the widget's folder.
+
+**Improved (Windows):** when Olympus, the seat registry or the score service fails, the widget log records why (the HTTP status or the error type, never a token).
 
 ## 1.17.0 (2026-12-10)
 
