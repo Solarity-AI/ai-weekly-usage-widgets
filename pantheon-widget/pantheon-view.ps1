@@ -236,8 +236,10 @@ function New-PantheonReset {
 function Format-PantheonLost {
     param($Lost)
     if ($null -eq $Lost) { return 'No data' }
-    if ($Lost -lt 0.05) { return 'Full points' }
-    return ('−' + ([Math]::Round([double]$Lost, 1)).ToString('0.#', $script:Inv) + ' pts')
+    # Decide on the rounded value: 0.05 rounds to 0.0 and would read "−0 pts".
+    $rounded = [Math]::Round([double]$Lost, 1)
+    if ($rounded -le 0) { return 'Full points' }
+    return ('−' + $rounded.ToString('0.#', $script:Inv) + ' pts')
 }
 
 function Add-PantheonScoreDetail {
@@ -719,7 +721,8 @@ function Update-PantheonView {
 
     $narrow = $script:CardLayout.width -lt 760
     if ($seatIds.Count -gt 0) {
-        $ui.PlanBadge.Visibility = 'Visible'; $ui.PlanText.Text = "$($seatIds.Count) seats"
+        $ui.PlanBadge.Visibility = 'Visible'
+        $ui.PlanText.Text = "$($seatIds.Count) seat" + $(if ($seatIds.Count -ne 1) { 's' } else { '' })
         if ($rows.Count -gt $seatIds.Count) { $ui.PlanText.Text += " · $($rows.Count) limits" }
     }
     # The rows lead (highest weekly usage first); the header only says when there is nothing current to show.
