@@ -24,14 +24,15 @@
         $text = $metrics.value -join ' '
         Check "weekly-only pill uses the higher pool, keeps zero, marks old data, compact=$compact" ($text -eq '93% 84% 84% 58%* 0% — —') $text
         $colors = $metrics.level -join ' '
-        Check "pill uses the level ramp, red only for a reached limit, compact=$compact" ($colors -eq 'orange orange orange amber green gray gray') $colors
+        Check "pill colours only for meaning: neutral below 90%, amber at 90-99%, red only at 100%, compact=$compact" ($colors -eq 'amber neutral neutral neutral neutral gray gray') $colors
         $desc = [Windows.Automation.AutomationProperties]::GetName($pv.UI.Pill)
         Check "accessible pill gives full names and reading age, compact=$compact" ($desc -like '*Hyperion 93% weekly*Orion 58% weekly, last read 2h 0m ago*' -and $desc -notlike '*99%*') $desc
         $cells = @($pv.UI.PillContent.Children | Where-Object { $_ -is [Windows.Controls.Border] })
         $hairlines = @($pv.UI.PillContent.Children | Where-Object { $_ -is [Windows.Shapes.Rectangle] })
         $actualText = @($cells | ForEach-Object { $_.Child.Child.Children[1].Text }) -join ' '
         Check "visible pill cells render all weekly values with the level brush, compact=$compact" (
-            $actualText -eq $text -and $cells[0].Child.Child.Children[1].Foreground -eq $theme.orangeChipB) $actualText
+            $actualText -eq $text -and $cells[0].Child.Child.Children[1].Foreground -eq (Get-PantheonFrame $theme.name).amber -and
+            $cells[1].Child.Child.Children[1].Foreground -eq (Get-PantheonFrame $theme.name).fg) $actualText
         Check "a 1 DIP inset hairline sits between cells and the side padding is even, compact=$compact" (
             $hairlines.Count -eq $cells.Count - 1 -and @($hairlines | Where-Object { $_.Width -ne 1 -or $_.Height -ge 35 }).Count -eq 0 -and
             @($cells | Where-Object { $_.Padding.Left -ne $_.Padding.Right -or $_.Padding.Left -lt 8 }).Count -eq 0) "$($hairlines.Count) hairlines"
@@ -62,11 +63,17 @@
     Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
     $first = $pv.UI.PillContent.Children[0].Child.Child
     $head = $first.Children[0]
-    Check 'pill cells lead with a bold 20 DIP weekly share under a hue dot and a muted account label' (
-        $first.Children[1].FontSize -eq 20 -and $first.Children[1].FontWeight -eq [Windows.FontWeights]::Bold -and
+    # Third design pass (#454): an 8 DIP dot and a label of at least 11 DIP balance the 17 DIP share; the 2 lines fit
+    # the 33 DIP inside the pill's 1 DIP neutral hairline with air above and below, centred.
+    Check 'pill cells lead with a bold 17 DIP weekly share under an 8 DIP hue dot and a muted label of 11 DIP or more' (
+        $first.Children[1].FontSize -eq 17 -and $first.Children[1].FontWeight -eq [Windows.FontWeights]::Bold -and
         [string]$head.Children[0].Fill -eq ('#FF' + $script:PillState.metrics[0].hue.TrimStart('#')) -and
+        $head.Children[0].Width -eq 8 -and $head.Children[0].Height -eq 8 -and $head.Children[1].FontSize -ge 11 -and
         $head.Children[1].Foreground -eq (Get-PantheonFrame $theme.name).sub -and
-        $pv.UI.Pill.BorderBrush.GradientStops.Count -eq 7) "$($first.Children[1].FontSize) $($head.Children[1].Foreground)"
+        $head.Children[1].LineHeight + $first.Children[1].LineHeight -le 30 -and $first.VerticalAlignment -eq 'Center') "$($first.Children[1].FontSize) $($head.Children[1].FontSize)"
+    Check 'the pill wears a 1 DIP neutral hairline, no rainbow rim' (
+        $pv.UI.Pill.BorderBrush -is [Windows.Media.SolidColorBrush] -and $pv.UI.Pill.BorderThickness.Left -eq 1 -and
+        $pv.UI.Pill.BorderBrush.Color.R -eq $pv.UI.Pill.BorderBrush.Color.G -and $pv.UI.Pill.BorderBrush.Color.G -eq $pv.UI.Pill.BorderBrush.Color.B) ([string]$pv.UI.Pill.BorderBrush)
     $pv.Win.Close()
     $script:Pills = @()
 }
