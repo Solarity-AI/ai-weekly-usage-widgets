@@ -73,6 +73,12 @@ foreach ($width in 360, 1536, 2560) {
                 $null -eq $script:UI.PaceBarHost.Child) $limit.Children.Count
         } elseif ($width -eq 360) {
             Check 'all account fields scroll within the narrow work area' ($script:UI.PantheonScroll.ScrollableHeight -gt 0) $script:UI.PantheonScroll.ScrollableHeight
+            # A narrow sub-line breaks before the reset, so no line ends in a dangling " · ".
+            $narrowRow = @($script:UI.PantheonScroll.Content.Children | Where-Object { $_ -is [Windows.Controls.Button] -and $_.Tag -eq 'row-3' })[0]
+            $narrowInlines = @([Windows.LogicalTreeHelper]::FindLogicalNode($narrowRow.Content, 'Detail').Inlines)
+            $breakAt = [array]::FindIndex($narrowInlines, [Predicate[object]] { param($x) $x -is [Windows.Documents.LineBreak] })
+            Check 'the narrow sub-line puts machine and pace on line 1 and the reset and age on line 2' (
+                $breakAt -gt 0 -and $narrowInlines[$breakAt - 1].Text -eq 'On pace' -and $narrowInlines[$breakAt + 1].Text -like 'resets*') $breakAt
         } else {
             $list = $script:UI.PantheonScroll.Content
             $headers = ($list.Children[0].Children | ForEach-Object { $_.Text }) -join '|'
@@ -89,7 +95,7 @@ foreach ($width in 360, 1536, 2560) {
                 $expiredWeek.weekly -eq 78 -and $expiredSession.fiveHour -eq 9) (& $cell $sessionRow 'Weekly').Text
             $savedDetail = ((@((& $cell $savedRow 'Detail').Inlines) | ForEach-Object { $_.Text }) -join '').Replace([string][char]0x00A0, ' ')
             Check "saved weekly percentage keeps its age and omits pace at $width px" (
-                (& $cell $savedRow 'Weekly').Text -eq '87%' -and (& $cell $savedRow 'Weekly').Foreground -eq $frame.fg -and
+                (& $cell $savedRow 'Weekly').Text -eq '87%' -and (& $cell $savedRow 'Weekly').Foreground -eq $frame.orange -and
                 $savedDetail -like 'Studio · resets * · saved reading from 2h 0m ago' -and $savedDetail -notmatch 'pace|fast|close') $savedDetail
             $freshDetail = & $cell $zeroRow 'Detail'
             $freshText = ((@($freshDetail.Inlines) | ForEach-Object { $_.Text }) -join '').Replace([string][char]0x00A0, ' ')
@@ -97,14 +103,14 @@ foreach ($width in 360, 1536, 2560) {
             Check "a fresh row's sub-line holds machine, pace in its status colour, reset and age at $width px" (
                 $freshText -like 'Studio · On pace · resets * · read 4m ago' -and $paceRun.Count -eq 1 -and
                 $paceRun[0].Foreground -eq (Get-PantheonFrame $theme.name).sub) $freshText
-            Check "missing and zero 5-hour readings stay distinct: a muted dash, a neutral 0% at $width px" (
+            Check "missing and zero 5-hour readings stay distinct: a muted dash, a muted 0% at $width px" (
                 (& $cell $savedRow 'Session').Text -eq '—' -and (& $cell $zeroRow 'Session').Text -eq '0%' -and
                 (& $cell $savedRow 'Session').Foreground -eq $frame.sub -and
-                (& $cell $zeroRow 'Session').Foreground -eq $frame.fg) (& $cell $zeroRow 'Session').Text
+                (& $cell $zeroRow 'Session').Foreground -eq $frame.sub) (& $cell $zeroRow 'Session').Text
             $numbers = @('Weekly','Session','Score' | ForEach-Object { & $cell $savedRow $_ })
-            Check "numbers line up by place, the bold weekly share leads, 5-hour and score one weight lighter at $width px" (
-                @($numbers | Where-Object { $_.TextAlignment -eq 'Right' }).Count -eq 3 -and $numbers[0].FontWeight -eq [Windows.FontWeights]::Bold -and
-                $numbers[1].FontWeight -eq [Windows.FontWeights]::SemiBold -and $numbers[2].FontWeight -eq [Windows.FontWeights]::SemiBold -and
+            Check "numbers line up by place, all bold, the larger weekly share leads at $width px" (
+                @($numbers | Where-Object { $_.TextAlignment -eq 'Right' }).Count -eq 3 -and
+                @($numbers | Where-Object { $_.FontWeight -ne [Windows.FontWeights]::Bold }).Count -eq 0 -and
                 $numbers[0].FontSize -gt $numbers[1].FontSize -and $numbers[1].FontSize -eq $numbers[2].FontSize) ($numbers.FontSize -join ',')
             $poolRows = @($buttons | Where-Object { (& $cell $_.Content 'Account').Text -like 'Hyperion*' })
             Check "each Hyperion pool keeps its weekly percentage at $width px" (
@@ -112,13 +118,14 @@ foreach ($width in 360, 1536, 2560) {
                 (& $cell $poolRows[1].Content 'Weekly').Text -eq '30%') $poolRows.Count
             $poolDots = @($poolRows | ForEach-Object { [string](& $cell $_.Content 'Dot').Fill })
             $allDots = @($buttons | ForEach-Object { ([string](& $cell $_.Content 'Dot').Fill).Substring(3) } | Sort-Object -Unique)
-            Check "both Hyperion pools share their account's hue, every hue a cool identity hue at $width px" (
+            Check "both Hyperion pools share their account's hue, every hue an HW hue at $width px" (
                 $poolDots[0] -eq $poolDots[1] -and @($allDots | Where-Object { "#$_" -notin $script:PantheonHues }).Count -eq 0 -and
                 $allDots.Count -ge 5) ($allDots -join ',')
             $savedScore = $saved.score
             $scoreCell = & $cell $savedRow 'Score'
-            Check "the score column shows today's score in neutral text at $width px" (
-                $scoreCell.Text -eq [string]$savedScore.score -and $scoreCell.Foreground -eq $frame.fg -and
+            Check "the score column shows today's score in its 80/50 band at $width px" (
+                $scoreCell.Text -eq [string]$savedScore.score -and
+                $scoreCell.Foreground -eq (Get-PantheonLevelBrush (Get-PantheonScoreLevel $savedScore) $theme) -and
                 $scoreCell.ToolTip -like "Score today $($savedScore.score) of 100*") $scoreCell.Text
             Check "a seat without a score shows a muted dash at $width px" (
                 (& $cell $zeroRow 'Score').Text -eq '—' -and (& $cell $zeroRow 'Score').Foreground -eq $frame.sub) (& $cell $zeroRow 'Score').Text
@@ -127,11 +134,11 @@ foreach ($width in 360, 1536, 2560) {
                 (& $cell $poolRows[0].Content 'Score').Text -match '^[0-9]+$') (& $cell $poolRows[0].Content 'Score').Text
             $rowHeights = @($buttons | ForEach-Object { $_.ActualHeight })
             Check "rows are at least 52 DIP tall at $width px" (($rowHeights | Measure-Object -Minimum).Minimum -ge 52) (($rowHeights | Measure-Object -Minimum).Minimum)
-            Check "the card wears a 1 DIP neutral hairline and 16 DIP radius at $width px" (
-                $script:UI.Card.BorderBrush -is [Windows.Media.SolidColorBrush] -and $script:UI.Card.BorderThickness.Left -eq 1 -and
-                $script:UI.Card.BorderBrush.Color.R -eq $script:UI.Card.BorderBrush.Color.B -and
-                $script:UI.Card.BorderBrush.Color.G -eq $script:UI.Card.BorderBrush.Color.B -and
-                $script:UI.Card.CornerRadius.TopLeft -eq 16) ([string]$script:UI.Card.BorderBrush)
+            $rimStops = @($script:UI.Card.BorderBrush.GradientStops | ForEach-Object { ([string]$_.Color).Substring(3) })
+            Check "the card wears HW's 1.5 DIP rainbow rim, cyan to orange, and a 16 DIP radius at $width px" (
+                $script:UI.Card.BorderBrush -is [Windows.Media.LinearGradientBrush] -and $script:UI.Card.BorderThickness.Left -eq 1.5 -and
+                $rimStops[0] -eq '22D3EE' -and $rimStops[-1] -eq 'FB923C' -and $rimStops.Count -ge 5 -and
+                $script:UI.Card.CornerRadius.TopLeft -eq 16) ($rimStops -join ',')
             # Fourth design pass (#464): the account column fits its content plus 48 px, the 3 number columns are
             # equal and share the rest of the width, the arrow sits right after Score, and the list fills the card.
             $grid = $list.Children[0]
@@ -189,14 +196,18 @@ foreach ($width in 360, 1536, 2560) {
                 foreach ($run in @((& $cell $row 'Detail').Inlines)) { if ($run.Foreground -eq $frame.red) { "$($_.Tag) pace" } }
             })
             Check "no red on the overview while no limit is reached at $width px" ($reds.Count -eq 0) ($reds -join ', ')
-            # Below 90% every number is neutral or a muted dash; the pace word is the 1 amber cue.
-            $tinted = @($buttons | ForEach-Object {
+            # Every share is in its level colour (a 0% or a dash muted); only "Too fast" and "Cutting close" are amber words.
+            $offRamp = @($buttons | ForEach-Object {
                 $row = $_.Content
-                foreach ($name in 'Weekly','Session','Score') { $b = (& $cell $row $name).Foreground; if ($b -ne $frame.fg -and $b -ne $frame.sub) { "$($_.Tag) $name" } }
+                foreach ($name in 'Weekly','Session') {
+                    $c = & $cell $row $name
+                    $want = if ($c.Text -in '—', '0%') { $frame.sub } else { Get-PantheonLevelBrush (Get-PantheonLevel ([double]$c.Text.TrimEnd('%'))) $theme }
+                    if ($c.Foreground -ne $want) { "$($_.Tag) $name" }
+                }
             })
             $amberRuns = @($buttons | ForEach-Object { @((& $cell $_.Content 'Detail').Inlines) | Where-Object { $_.Foreground -eq $frame.amber } | ForEach-Object { $_.Text } })
-            Check "colour only for meaning: neutral numbers, the pace word the 1 amber cue at $width px" (
-                $tinted.Count -eq 0 -and @($amberRuns | Where-Object { $_ -ne 'Too fast' -and $_ -ne 'Cutting close' }).Count -eq 0) (($tinted + $amberRuns) -join ', ')
+            Check "shares in their level colour, the pace word amber only when fast or close at $width px" (
+                $offRamp.Count -eq 0 -and @($amberRuns | Where-Object { $_ -ne 'Too fast' -and $_ -ne 'Cutting close' }).Count -eq 0) (($offRamp + $amberRuns) -join ', ')
             $chip = $script:UI.PlanBadge
             $chipGap = $script:UI.Card.Child.ActualWidth - $chip.TranslatePoint([Windows.Point]::new($chip.ActualWidth, 0), $script:UI.Card.Child).X
             Check "the header chip ends where the rows' rules end, inside the card at $width px" (
@@ -213,16 +224,17 @@ foreach ($width in 360, 1536, 2560) {
         }
     }
 }
-# Third design pass (#454): colour only for meaning. A weekly share is neutral below 90%, amber at 90-99% and red only
-# at 100%; the 5-hour share and the score are neutral text; the pace word is amber when fast or close. Pantheon has
-# exactly 1 amber and 1 red per theme, and every text colour reads at WCAG AA on both cards.
-Check 'weekly shares: neutral below 90%, amber at 90-99%, red only at 100%' (
-    (@(87, 89.9, 90, 99.6, 100, 58, 0, $null) | ForEach-Object { Get-PantheonLevel $_ }) -join ' ' -eq 'neutral neutral amber amber red neutral neutral gray') ''
+# HW redesign (#457): the level ramp. A share is green up to 50%, amber above 50%, orange above 75% and red only at
+# 100%, when the limit is reached; the score is green from 80, amber from 50, neutral below; the pace word is amber
+# when fast or close. Every text colour reads at WCAG AA on both cards.
+Check 'shares: green up to 50%, amber above 50%, orange above 75%, red only at 100%' (
+    (@(0, 50, 50.1, 75, 75.1, 99.6, 100, $null) | ForEach-Object { Get-PantheonLevel $_ }) -join ' ' -eq 'green green amber amber orange orange red gray') ''
 $darkFrame = Get-PantheonFrame 'dark'
-Check 'the 5-hour share and the score are neutral at every value, a dash muted' (
-    (New-PantheonPercent 95 $theme 16 -Neutral).Foreground -eq $darkFrame.fg -and (New-PantheonPercent 100 $theme 16 -Neutral).Foreground -eq $darkFrame.red -and
-    (New-PantheonPercent $null $theme 16 -Neutral).Foreground -eq $darkFrame.sub -and
-    @(12, 50, 94 | Where-Object { (New-PantheonScore ([pscustomobject]@{score=$_; band='red'}) $theme).Foreground -ne $darkFrame.fg }).Count -eq 0 -and
+Check 'a 0% share and a missing one are muted; the score follows its 80/50 bands, never red' (
+    (New-PantheonPercent 0 $theme 16).Foreground -eq $darkFrame.sub -and (New-PantheonPercent $null $theme 16).Foreground -eq $darkFrame.sub -and
+    (New-PantheonPercent 38 $theme 16).Foreground -eq $darkFrame.green -and (New-PantheonPercent 100 $theme 16).Foreground -eq $darkFrame.red -and
+    (@(12, 50, 79, 80, 94) | ForEach-Object { $b = (New-PantheonScore ([pscustomobject]@{score=$_; band='red'}) $theme).Foreground
+        if ($b -eq $darkFrame.green) { 'green' } elseif ($b -eq $darkFrame.amber) { 'amber' } elseif ($b -eq $darkFrame.fg) { 'neutral' } else { 'other' } }) -join ' ' -eq 'neutral amber amber green green' -and
     (New-PantheonScore $null $theme).Foreground -eq $darkFrame.sub) ''
 Check 'pace words: amber when fast or close, red only at the limit, else muted' (
     (Get-PantheonPaceBrush @{status='Too fast'; level='red'} $theme) -eq $darkFrame.amber -and
@@ -236,25 +248,42 @@ $hueOf = { param([string]$Hex)
     $h = if ($d -eq 0) { 0 } elseif ($max -eq $r) { 60 * ((($g - $b) / $d) % 6) } elseif ($max -eq $g) { 60 * (($b - $r) / $d + 2) } else { 60 * (($r - $g) / $d + 4) }
     if ($h -lt 0) { $h += 360 }
     @{ hue = $h; sat = $(if ($max -eq 0) { 0 } else { $d / $max }) } }
-# Cool means 180-265 degrees (cyan to violet): a saturated hue below 180 reads as green or mint, above 265 as pink.
-$warm = @($script:PantheonHues + @($script:PantheonLightHues.Values) | Where-Object { $c = & $hueOf $_; $c.sat -ge 0.25 -and ($c.hue -lt 180 -or $c.hue -gt 265) })
-Check 'account dots use only cool hues (blue, teal, cyan, indigo, slate, violet), never warm, green or pink' ($warm.Count -eq 0) ($warm -join ',')
+# Never pink or magenta: no saturated hue from 280 to 345 degrees in the account hues, the rim or the ramp.
+$pink = @($script:PantheonHues + $script:PantheonRim | Where-Object { $c = & $hueOf $_; $c.sat -ge 0.25 -and $c.hue -ge 280 -and $c.hue -le 345 })
+Check 'account hues and the rim are HW colours, 8 distinct, never pink or magenta' (
+    $pink.Count -eq 0 -and @($script:PantheonHues | Sort-Object -Unique).Count -eq 8 -and
+    $script:PantheonHues[0..5] -notcontains '#FBBF24' -and $script:PantheonHues[0..5] -notcontains '#FB923C') ($pink -join ',')
 $script:PantheonFrame = $null
 $lightFrame = Get-PantheonFrame 'light'
 $lightTheme = @{ name = 'light' }
-Check 'the light theme keeps the rule: neutral below 90%, its 1 amber at 90-99%, its 1 red only at 100%' (
-    (Get-PantheonLevelBrush (Get-PantheonLevel 87) $lightTheme) -eq $lightFrame.fg -and
-    [string](Get-PantheonLevelBrush (Get-PantheonLevel 95) $lightTheme) -eq ('#FF' + $script:PantheonAmber.light.TrimStart('#')) -and
-    [string](Get-PantheonLevelBrush (Get-PantheonLevel 100) $lightTheme) -eq ('#FF' + $script:PantheonRed.light.TrimStart('#'))) ''
+Check 'the light theme keeps the ramp in its deeper shades: green, amber, orange, red at 100%' (
+    (@(20, 60, 87, 100) | ForEach-Object { [string](Get-PantheonLevelBrush (Get-PantheonLevel $_) $lightTheme) }) -join ' ' -eq '#FF047857 #FF8A5A00 #FFB34D00 #FFB91C1C' -and
+    (Get-PantheonLevelBrush 'orange' $lightTheme) -eq $lightFrame.orange) ''
+# Red means a reached limit only: the orange of a nearly full share keeps clear of red's hue in both themes.
+$nearRed = foreach ($name in 'dark', 'light') { $script:PantheonFrame = $null; $c = & $hueOf ([string](Get-PantheonFrame $name).orange); if ($c.hue -lt 22 -or $c.hue -gt 34) { "$name $([Math]::Round($c.hue))" } }
+Check 'the orange step stays orange (22-34 degrees), never red-looking, in both themes' (@($nearRed).Count -eq 0) (@($nearRed) -join ', ')
 $contrast = foreach ($pair in @(@('dark', '#26263B', '#15151F', '#2A2A40', '#18182A'), @('light', '#FFFFFF', '#F3F5FB', '#FFFFFF', '#EEF1F8'))) {
     $script:PantheonFrame = $null
     $f = Get-PantheonFrame $pair[0]
-    foreach ($role in 'sub', 'fg', 'amber', 'red') {
+    foreach ($role in 'sub', 'fg', 'green', 'amber', 'orange', 'red') {
         foreach ($bg in $pair[1..4]) { [pscustomobject]@{ name = "$($pair[0]) $role on $bg"; ratio = (Get-ContrastRatio ('#' + ([string]$f[$role]).Substring(3)) $bg) } }
     }
+    # The pill labels: each account hue as text (darkened by half on the light theme) on the pill.
+    foreach ($hue in $script:PantheonHues) {
+        foreach ($bg in $pair[3..4]) { [pscustomobject]@{ name = "$($pair[0]) label $hue on $bg"; ratio = (Get-ContrastRatio ('#' + ([string]$f.hues[$hue].text).Substring(3)) $bg) } }
+    }
 }
+$mismatch = foreach ($name in 'dark', 'light') {
+    $script:PantheonFrame = $null
+    $f = Get-PantheonFrame $name
+    foreach ($hue in $script:PantheonHues) {
+        $d = & $hueOf ([string]$f.hues[$hue].dot); $l = & $hueOf ([string]$f.hues[$hue].text)
+        if ([Math]::Abs($d.hue - $l.hue) -gt 3 -or [Math]::Abs($d.sat - $l.sat) -gt 0.05) { "$name $hue" }
+    }
+}
+Check 'each seat dot has the same hue as its pill label (the light label only darker), in both themes' (@($mismatch).Count -eq 0) (@($mismatch) -join ', ')
 $script:PantheonFrame = $null
-Check 'muted, neutral, amber and red text reach WCAG AA on the card and the pill in both themes' (
+Check 'muted, neutral, ramp and pill label text reach WCAG AA on the card and the pill in both themes' (
     @($contrast | Where-Object { $_.ratio -lt 4.5 }).Count -eq 0) ((@($contrast | Where-Object { $_.ratio -lt 4.5 }) | ForEach-Object { "$($_.name) $([Math]::Round($_.ratio, 2))" }) -join ', ')
 # QA-01: a refused Olympus token offers to add a current one in the card, as a refused score token does.
 $refusedData = New-PantheonRenderData 'sample' $clock

@@ -4,9 +4,11 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
-**Changed (Windows):** Pantheon's overview fills the card's width on large screens (the account column fits its content, Weekly, 5-hour and Score share the rest in equal columns, no outer margin over 48 px); the taskbar pill shows a seat's weekly share in amber when its pace is too fast or cutting close, so pace risk shows without opening the card; account dots drop the greenish teals for cyan-to-violet hues only.
+**Changed (Windows):** Pantheon restores the system stats widget's colour language on top of design passes 3 and 4: a 1.5 px rainbow rim on the pill and the card, each pill label in bold caps in its account's hue (its overview dot drawn in the same hue) over a 19.5 px weekly share in its level colour (green, amber, orange, red only at 100%), 5-hour and Score numbers in the level colours and score bands, and a 15 px footer; the overview keeps pass 4's full-width columns, and a seat whose pace is too fast or cutting close still shows at least amber on the pill.
 
-**Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns, and the overview now grows to fill the screen's height; colour is kept for meaning (numbers neutral, amber only for a 90-99% weekly share and a fast pace, red only for a reached limit, cool account dots); a 1 px neutral border replaces the rainbow rim, every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow to 12 DIP over an 8 DIP dot with even spacing.
+**Changed (Windows):** Pantheon's overview fills the card's width on large screens (the account column fits its content, Weekly, 5-hour and Score share the rest in equal columns, no outer margin over 48 px); the taskbar pill shows a seat's weekly share in amber when its pace is too fast or cutting close, so pace risk shows without opening the card.
+
+**Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns, and the overview now grows to fill the screen's height; every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow with even spacing.
 
 ## 1.14.0 (2026-12-09)
 

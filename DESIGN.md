@@ -51,57 +51,65 @@ rows share the list’s height (up to 92 DIP each). Every row, the last one too,
 straight to both ends (square row corners, so the rule does not bend or thin at its ends), and the footer sits right
 under the last rule with no second hairline and no empty band. A row holds a 10 DIP dot in the account’s hue, the
 account name and a muted sub-line: the machine, the pace word, "resets Fri 09:51" and "read 3m ago" ("saved reading
-from 2h 0m ago" when the reading is old). The weekly share is bold; the 5-hour share and the score are semibold, one
-step quieter. There is no hero block and no progress bar; the title row holds the logo dot, the title and the
+from 2h 0m ago" when the reading is old). All 3 numbers are bold; the weekly share (19 DIP) leads the 5-hour share
+and the score (16 DIP). There is no hero block and no progress bar; the title row holds the logo dot, the title and the
 "8 seats · 9 limits" chip; the logo dot's centre sits on the rows' dot column, the title starts where the account names start, the chip ends where the rows' rules end, and the footer starts at the dot column. The seat detail keeps a centred
 reading area of at most 1,600 DIP at 1×. Below 760 DIP the weekly share sits right of the name and the 5-hour share and
 score go on a line under it.
 
-- **Colour only for meaning:** the numbers are neutral text. A weekly share is neutral below 90%, amber at 90–99% and
-  red only at 100%, when the limit is reached (`Get-PantheonLevel`, `Get-PantheonLevelBrush`); the 5-hour share is
-  neutral at any value below 100%; the score is neutral at every value; no reading is a muted dash. The pace word is
-  amber for "Too fast" and "Cutting close", red only for "Limit reached", and muted otherwise, all at the sub-line's regular weight
-  (`Get-PantheonPaceBrush`, `Test-PantheonPaceRisk`), so below 90% it is the overview’s 1 amber cue. Pantheon has exactly 1 amber and 1 red
-  (`$script:PantheonAmber`, `$script:PantheonRed`), shared by the overview, the pill and both themes.
+- **Level colours (#457):** every share is in the level ramp: green up to 50% used, amber above 50%, orange above 75%
+  and red only at 100%, when the limit is reached (`Get-PantheonLevel`, `Get-PantheonLevelBrush`); a 0% share and no
+  reading are muted. Red means 1 thing only, a reached limit: no other value, hue or rim stop is red. The score follows
+  its bands: green from 80, amber from 50, neutral text below, never red (`Get-PantheonScoreLevel`). The pace word is
+  amber for "Too fast" and "Cutting close", red only for "Limit reached", and muted otherwise, at the sub-line's regular
+  weight (`Get-PantheonPaceBrush`, `Test-PantheonPaceRisk`). The same ramp colours the pill, the overview and the seat
+  detail.
 
 The taskbar pill shows each account’s weekly percentage, in descending weekly usage order, with ties by account name and
-unknowns last; over each number, an 8 DIP dot in the account’s hue (the same hue as its dot in the overview) and its
-label in muted text. The numbers follow the weekly rule above, plus 1 pace cue: a seat whose pace word on the overview is
-amber ("Too fast", "Cutting close") shows its share in the same amber below 90% too, so pace risk shows without opening
-the card; on-pace seats and old readings (`*`) stay neutral, and red stays for 100% only. The overview and the pill read
-the pace from 1 helper (`Get-PantheonPace`), so they never disagree. It uses the higher of the 2 Antigravity pools to
-represent that account. Token setup uses a narrower card sized to its instructions.
+unknowns last; over each number, its label in bold caps in the account’s hue, the same hue as its dot in the overview (on the
+light theme the label is that hue darkened by half, as on the HW pill), so a dot always matches its label. The numbers follow the level colours above, plus 1 pace
+cue: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share at least in amber, even
+while the ramp would say green, so pace risk shows without opening the card; a share already amber or orange keeps its
+colour, old readings (`*`) never get the cue, and red stays for 100% only. The overview and the pill read the pace from 1
+helper (`Get-PantheonPace`), so they never disagree. It uses the higher of the 2 Antigravity pools to represent that
+account. Token setup uses a narrower card sized to its instructions.
 
 ### Pantheon (Windows): the system stats widget’s look
 
-Pantheon takes the HW widget’s (system stats) frame and type, set at runtime in
-`pantheon-widget/pantheon-view.ps1` (`Get-PantheonFrame`, `$script:PantheonHues`); the other widgets keep the frame above.
+Pantheon takes the HW widget’s (system stats) frame, type, rim and hues (#457), set at runtime in
+`pantheon-widget/pantheon-view.ps1` (`Get-PantheonFrame`, `$script:PantheonHues`, `$script:PantheonRim`); the other
+widgets keep the frame above.
 
 | Token | Dark | Light |
 | --- | --- | --- |
 | Pill capsule | #2A2A40 → #18182A, full capsule (radius 18) | #FFFFFF → #EEF1F8 |
 | Card | #26263B → #15151F vertical, radius 16, padding 20, the family shadow | #FFFFFF → #F3F5FB |
-| Border (pill and card) | 1 DIP neutral hairline, #FFFFFF at 20% | #111827 at 22% |
+| Rim (pill and card) | 1.5 DIP, left to right #22D3EE · #38BDF8 · #2DD4BF · #34D399 · #A3E635 · #FACC15 · #FB923C | same |
 | Logo dot | 14 DIP, #22D3EE → #34D399 | same |
 | Row rule / pill hairline | #FFFFFF at 10% / 30% | #111827 at 12% / 25% |
-| Account hues (dots) | #3B82F6 · #14A8B4 · #A78BFA · #94A3B8 · #7DD3FC · #6366F1 · #22D3EE · #A5B4FC | #2563EB · #0B6E75 · #7C3AED · #64748B · #0284C7 · #3730A3 · #0891B2 · #4F46E5 |
-| Numbers (neutral) | #F8FAFC | #111827 |
-| Amber (weekly 90–99%, pace word, the pill's pace cue) | #FBBF24 (8.3:1 or more) | #A35A00 (4.6:1 or more) |
-| Red (a reached limit only) | #F87171 (5:1 or more) | #B91C1C (5.7:1 or more) |
-| Muted text (sub-line, column headers, chip, arrows, footer, pill labels, dashes) | #C3C8DA (8.3:1 or more) | #4A5368 (6.8:1 or more) |
+| Account hues (dots, pill labels) | #38BDF8 · #2DD4BF · #A3E635 · #A5B4FC · #A78BFA · #22D3EE · #FBBF24 · #FB923C | dots the same; labels the same hue darkened by half |
+| Neutral text (names, title, a score below 50) | #F8FAFC | #111827 |
+| Green (share up to 50%, score 80+) | #34D399 | #047857 |
+| Amber (share above 50%, score 50–79, pace word) | #FBBF24 | #8A5A00 |
+| Orange (share above 75%) | #FB923C | #B34D00 (hue 26°, so it never reads as the red) |
+| Red (a reached limit only) | #F87171 | #B91C1C |
+| Muted text (sub-line, column headers, chip, arrows, footer, 0% and dashes) | #A5ABC3 | #5B6478 |
 
-- **Hues:** cool, non-semantic identity hues only (blue, teal, violet, slate, sky, indigo, cyan, periwinkle), each
-  between 180° and 265° or a low-saturation slate: no orange, amber, red, green, mint, pink or magenta, so no dot reads
-  as a warning or a status. Each account keeps 1 hue, given round the 8 hues in
-  seat ID order (the order the pill labels are made in), so it does not change when usage reorders the list, up to 8 seats
-  never share one, and both pools of a shared seat share it. The light theme draws each dot in a deeper shade.
-- **Type (DIP, before the overview’s scale):** title 20 bold; column headers 12.5 semibold caps, muted; account 16 bold;
-  sub-line 14.7 (14 narrow); weekly 19 bold; 5-hour and Score 16 semibold; arrow 24; footer 14 muted. Pill: label
-  12 bold caps beside an 8 DIP dot, weekly share 17 bold.
-- **Pill cells:** a hue dot and label over the number, no meter (a number and a meter do not both fit the 35 DIP pill);
-  the 14 and 16 DIP lines are centred in the 33 DIP inside the border, so the room above the label, between the 2 rows
-  and under the digits is even; 8 DIP padding on both sides so digits never touch a hairline, and a 1 DIP hairline 20
-  DIP tall, inset from the border as on the HW pill, between cells. The pill shows the weekly share only.
+- **Hues:** HW’s metric hues (CPU sky, memory teal, GPU lime, network indigo, disk amber and orange) plus its Pinned
+  violet and rim cyan, so up to 8 seats never share one. The cool ones come first and amber and orange last, so a warm
+  dot appears only from the 7th seat. Each account keeps 1 hue, given round the 8 hues in seat ID order (the order the
+  pill labels are made in), so it does not change when usage reorders the list, and both pools of a shared seat share
+  it. No pink or magenta (a test checks every hue and rim stop).
+- **Contrast:** every text colour, each pill label hue included, reaches 4.5:1 on the card and the pill in both themes
+  (`tests/test-pantheon-view.ps1`).
+- **Type (DIP, before the overview’s scale):** title 20 bold; column headers 12 semibold caps, muted; account 16 bold;
+  sub-line 14.7 (14 narrow); weekly 19 bold; 5-hour and Score 16 bold; arrow 24; footer 15 muted. Pill: label 11.5
+  bold caps in the account’s hue, weekly share 19.5 bold in its level colour.
+- **Pill cells:** a hue label over the number, no meter (a number and a meter do not both fit the 35 DIP pill); the 13
+  and 19 DIP lines fill the 32 DIP inside the rim, centred; 8 DIP padding on both sides so digits never touch a
+  hairline, and a 1 DIP hairline 20 DIP tall, inset from the rim as on the HW pill, between cells. The pill shows the
+  weekly share only.
+- **No progress bars** in the overview (owner rule): the HW card’s bars are not copied.
 
 ## Tokens
 
