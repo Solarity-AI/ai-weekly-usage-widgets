@@ -95,13 +95,13 @@ foreach ($width in 360, 1536, 2560) {
             $paceRun = @($freshDetail.Inlines | Where-Object { $_.Text -eq 'On pace' })
             Check "a fresh row's sub-line holds machine, pace in its status colour, reset and age at $width px" (
                 $freshText -like 'Studio · On pace · resets * · read 4m ago' -and $paceRun.Count -eq 1 -and
-                $paceRun[0].Foreground -eq $theme.greenChipB) $freshText
+                $paceRun[0].Foreground -eq (Get-PantheonFrame $theme.name).sub) $freshText
             Check "missing and zero 5-hour readings stay distinct at $width px" (
                 (& $cell $savedRow 'Session').Text -eq '—' -and (& $cell $zeroRow 'Session').Text -eq '0%' -and
-                (& $cell $zeroRow 'Session').Foreground -eq $theme.greenChipB) (& $cell $zeroRow 'Session').Text
+                (& $cell $zeroRow 'Session').Foreground -eq (Get-PantheonFrame $theme.name).sub) (& $cell $zeroRow 'Session').Text
             $numbers = @('Weekly','Session','Score' | ForEach-Object { & $cell $savedRow $_ })
-            Check "numbers are bold, right-aligned and weekly leads at $width px" (
-                @($numbers | Where-Object { $_.FontWeight -eq [Windows.FontWeights]::Bold -and $_.TextAlignment -eq 'Right' }).Count -eq 3 -and
+            Check "numbers are bold, centred and weekly leads at $width px" (
+                @($numbers | Where-Object { $_.FontWeight -eq [Windows.FontWeights]::Bold -and $_.TextAlignment -eq 'Center' }).Count -eq 3 -and
                 $numbers[0].FontSize -gt $numbers[1].FontSize -and $numbers[1].FontSize -eq $numbers[2].FontSize) ($numbers.FontSize -join ',')
             $poolRows = @($buttons | Where-Object { (& $cell $_.Content 'Account').Text -like 'Hyperion*' })
             Check "each Hyperion pool keeps its weekly percentage at $width px" (
@@ -116,7 +116,7 @@ foreach ($width in 360, 1536, 2560) {
             $scoreCell = & $cell $savedRow 'Score'
             Check "the score column shows today's score in its band color at $width px" (
                 $scoreCell.Text -eq [string]$savedScore.score -and
-                $scoreCell.Foreground -eq $theme[$savedScore.band + 'ChipB'] -and
+                $scoreCell.Foreground -eq $theme.greenChipB -and $savedScore.score -ge 80 -and
                 $scoreCell.ToolTip -like "Score today $($savedScore.score) of 100*") $scoreCell.Text
             Check "a seat without a score shows a gray dash at $width px" (
                 (& $cell $zeroRow 'Score').Text -eq '—' -and (& $cell $zeroRow 'Score').Foreground -eq $theme.grayChipB) (& $cell $zeroRow 'Score').Text
@@ -132,10 +132,57 @@ foreach ($width in 360, 1536, 2560) {
             $inner = $script:UI.Card.ActualWidth - $script:UI.Card.Padding.Left - $script:UI.Card.Padding.Right - 2 * $script:UI.Card.BorderThickness.Left
             $drawn = $script:UI.Card.Child.ActualWidth * $script:PantheonScale
             Check "the overview fills the card's width at $width px" (
-                $drawn -ge [Math]::Min($inner, 1600 * $script:PantheonScale) - 2) "$drawn of $inner"
+                $drawn -ge $inner - 2) "$drawn of $inner"
+            # Second design pass (#454): the columns span the row as on the HW card, a fixed account column then 3
+            # equal number columns, and the rows meet the footer with no empty band.
+            $grid = $list.Children[0]
+            $numberWidths = @(1..3 | ForEach-Object { $grid.ColumnDefinitions[$_].ActualWidth })
+            $weeklyRight = $grid.ColumnDefinitions[0].ActualWidth + $numberWidths[0]
+            Check "the number columns are equal and span the row at $width px" (
+                $grid.ColumnDefinitions[0].ActualWidth -eq $script:PantheonAccountWidth -and
+                ($numberWidths | Measure-Object -Maximum).Maximum - ($numberWidths | Measure-Object -Minimum).Minimum -lt 1 -and
+                $weeklyRight -ge 0.4 * $grid.ActualWidth -and $numberWidths[0] -ge 200) "$($numberWidths -join ',') of $($grid.ActualWidth)"
+            $clipped = @($buttons | Where-Object {
+                $detail = & $cell $_.Content 'Detail'
+                $detail.Measure([Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
+                $detail.DesiredSize.Width -gt $detail.ActualWidth + 0.5 })
+            Check "no sub-line is cut at $width px" ($clipped.Count -eq 0) $clipped.Count
+            $viewer = $script:UI.PantheonScroll
+            $lastBottom = $buttons[-1].TranslatePoint([Windows.Point]::new(0, $buttons[-1].ActualHeight), $viewer).Y
+            Check "the last row meets the footer with no empty band at $width px" (
+                [Math]::Abs($viewer.ViewportHeight - $lastBottom) -le 2 -and $buttons[-1].BorderThickness.Bottom -eq 0) "$lastBottom of $($viewer.ViewportHeight)"
+            $reds = @($buttons | ForEach-Object {
+                $row = $_.Content
+                foreach ($name in 'Weekly','Session','Score') { if ((& $cell $row $name).Foreground -eq $theme.redChipB) { "$($_.Tag) $name" } }
+                foreach ($run in @((& $cell $row 'Detail').Inlines)) { if ($run.Foreground -eq $theme.redChipB) { "$($_.Tag) pace" } }
+            })
+            Check "no red on the overview while no limit is reached at $width px" ($reds.Count -eq 0) ($reds -join ', ')
+            $chip = $script:UI.PlanBadge
+            $chipGap = $script:UI.Card.Child.ActualWidth - $chip.TranslatePoint([Windows.Point]::new($chip.ActualWidth, 0), $script:UI.Card.Child).X
+            Check "the header chip stays clear of the card's right edge at $width px" ($chipGap -ge 8) $chipGap
         }
     }
 }
+# Second design pass (#454): red is kept for a reached limit, scores get the 80/50 bands and are never red, pace words
+# are amber or muted, and the muted text reads at WCAG AA on the card.
+Check 'level ramp: red only for a reached limit' (
+    (@(87, 99.6, 100, 58, 12, $null) | ForEach-Object { Get-PantheonLevel $_ }) -join ' ' -eq 'orange orange red amber green gray') ''
+Check 'score bands: green from 80, amber from 50, muted below, never red' (
+    (@(100, 80, 79, 50, 49, 0) | ForEach-Object { Get-PantheonScoreLevel ([pscustomobject]@{score=$_}) }) -join ' ' -eq 'green green amber amber muted muted' -and
+    (Get-PantheonScoreLevel $null) -eq 'gray' -and (New-PantheonScore ([pscustomobject]@{score=12; band='red'}) $theme).Foreground -eq $theme.dimB) ''
+Check 'pace words: amber when fast or close, red only at the limit, else muted' (
+    (Get-PantheonPaceBrush @{status='Too fast'; level='red'} $theme) -eq $theme.amberChipB -and
+    (Get-PantheonPaceBrush @{status='Cutting close'; level='amber'} $theme) -eq $theme.amberChipB -and
+    (Get-PantheonPaceBrush @{status='Limit reached'; level='red'} $theme) -eq $theme.redChipB -and
+    (Get-PantheonPaceBrush @{status='On pace'; level='green'} $theme) -eq (Get-PantheonFrame 'dark').sub) ''
+$contrast = foreach ($pair in @(@('dark', '#26263B', '#15151F'), @('light', '#FFFFFF', '#F3F5FB'))) {
+    $script:PantheonFrame = $null
+    $sub = [string](Get-PantheonFrame $pair[0]).sub
+    foreach ($bg in $pair[1], $pair[2]) { Get-ContrastRatio ('#' + $sub.Substring(3)) $bg }
+}
+$script:PantheonFrame = $null
+Check 'the sub-line, column headers and pill labels reach WCAG AA on both cards' (
+    @($contrast | Where-Object { $_ -lt 4.5 }).Count -eq 0) (($contrast | ForEach-Object { [Math]::Round($_, 1) }) -join ', ')
 # QA-01: a refused Olympus token offers to add a current one in the card, as a refused score token does.
 $refusedData = New-PantheonRenderData 'sample' $clock
 $refusedData.status = 'unauthorized'; $refusedData.message = 'Olympus refused the token.'
