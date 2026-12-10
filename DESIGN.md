@@ -38,14 +38,15 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
 
 Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview is a list of
 seats, highest weekly usage first, with 4 columns: Account, Weekly, 5-hour and Score. The account column fits its
-longest name or sub-line plus 48 screen pixels; Weekly, 5-hour and Score follow in 3 equal columns, and the arrow sits
-right after Score (`Get-PantheonColumns`). Each number column's values form 1 right-aligned block (tabular digits line
-up by place), centred in its column, with its header ending on the same right edge. The number columns are as wide as
-they can be while no gap between the content of 2 adjacent columns passes 128 screen pixels (`$script:PantheonGapPx`;
-the owner's cap is 160), so no dead band opens between the name and the numbers; the block is centred in the card, and
-the title row and footer share its edges. From a 760 DIP card the overview grows with the screen until its rows (about
-54 DIP each) fill the card's height, from 1× up to 2.4× (`Get-PantheonScale`), while the columns take at most 80% of
-the card's width: about 1.3× on a 1536 × 960 laptop and 2.2× on a 2560 × 1440 monitor. Each row is at least 52 DIP; the
+longest name or sub-line plus 48 screen pixels; Weekly, 5-hour and Score share the rest of the card's width in 3 equal
+columns, and the arrow sits right after Score (`Get-PantheonColumns`). The columns abut (no gap between 2 adjacent
+columns) and the list fills the card from edge to edge, so no outer margin passes 48 screen pixels (about 22 on both
+sides: the card's padding and hairline) and no empty band sits beside the list on a wide monitor. Each number column's
+values form 1 right-aligned block (tabular digits line up by place), centred in its column, with its header ending on
+the same right edge, so the 3 blocks are spread evenly. The title row and footer share the list's edges. From a 760 DIP
+card the overview grows with the screen until its rows (about 54 DIP each) fill the card's height, from 1× up to 2.4×
+(`Get-PantheonScale`), lowered only when the columns' content would not fit the width: about 1.3× on a 1536 × 960
+laptop and 2× on a 2560 × 1440 monitor. Each row is at least 52 DIP; the
 rows share the list’s height (up to 92 DIP each). Every row, the last one too, ends in the same 1 DIP rule that runs
 straight to both ends (square row corners, so the rule does not bend or thin at its ends), and the footer sits right
 under the last rule with no second hairline and no empty band. A row holds a 10 DIP dot in the account’s hue, the
@@ -60,13 +61,16 @@ score go on a line under it.
   red only at 100%, when the limit is reached (`Get-PantheonLevel`, `Get-PantheonLevelBrush`); the 5-hour share is
   neutral at any value below 100%; the score is neutral at every value; no reading is a muted dash. The pace word is
   amber for "Too fast" and "Cutting close", red only for "Limit reached", and muted otherwise, all at the sub-line's regular weight
-  (`Get-PantheonPaceBrush`), so below 90% it is the overview’s 1 amber cue. Pantheon has exactly 1 amber and 1 red
+  (`Get-PantheonPaceBrush`, `Test-PantheonPaceRisk`), so below 90% it is the overview’s 1 amber cue. Pantheon has exactly 1 amber and 1 red
   (`$script:PantheonAmber`, `$script:PantheonRed`), shared by the overview, the pill and both themes.
 
 The taskbar pill shows each account’s weekly percentage, in descending weekly usage order, with ties by account name and
 unknowns last; over each number, an 8 DIP dot in the account’s hue (the same hue as its dot in the overview) and its
-label in muted text. The numbers follow the weekly rule above. It uses the higher of the 2 Antigravity pools to represent
-that account. Token setup uses a narrower card sized to its instructions.
+label in muted text. The numbers follow the weekly rule above, plus 1 pace cue: a seat whose pace word on the overview is
+amber ("Too fast", "Cutting close") shows its share in the same amber below 90% too, so pace risk shows without opening
+the card; on-pace seats and old readings (`*`) stay neutral, and red stays for 100% only. The overview and the pill read
+the pace from 1 helper (`Get-PantheonPace`), so they never disagree. It uses the higher of the 2 Antigravity pools to
+represent that account. Token setup uses a narrower card sized to its instructions.
 
 ### Pantheon (Windows): the system stats widget’s look
 
@@ -80,14 +84,15 @@ Pantheon takes the HW widget’s (system stats) frame and type, set at runtime i
 | Border (pill and card) | 1 DIP neutral hairline, #FFFFFF at 20% | #111827 at 22% |
 | Logo dot | 14 DIP, #22D3EE → #34D399 | same |
 | Row rule / pill hairline | #FFFFFF at 10% / 30% | #111827 at 12% / 25% |
-| Account hues (dots) | #3B82F6 · #2DD4BF · #A78BFA · #94A3B8 · #7DD3FC · #6366F1 · #22D3EE · #5EEAD4 | #2563EB · #0D9488 · #7C3AED · #64748B · #0284C7 · #3730A3 · #0E7490 · #0F766E |
+| Account hues (dots) | #3B82F6 · #14A8B4 · #A78BFA · #94A3B8 · #7DD3FC · #6366F1 · #22D3EE · #A5B4FC | #2563EB · #0B6E75 · #7C3AED · #64748B · #0284C7 · #3730A3 · #0891B2 · #4F46E5 |
 | Numbers (neutral) | #F8FAFC | #111827 |
-| Amber (weekly 90–99%, pace word) | #FBBF24 (8.3:1 or more) | #A35A00 (4.6:1 or more) |
+| Amber (weekly 90–99%, pace word, the pill's pace cue) | #FBBF24 (8.3:1 or more) | #A35A00 (4.6:1 or more) |
 | Red (a reached limit only) | #F87171 (5:1 or more) | #B91C1C (5.7:1 or more) |
 | Muted text (sub-line, column headers, chip, arrows, footer, pill labels, dashes) | #C3C8DA (8.3:1 or more) | #4A5368 (6.8:1 or more) |
 
-- **Hues:** cool, non-semantic identity hues only (blue, teal, violet, slate, sky, indigo, cyan, light teal): no orange,
-  amber, red, green, pink or magenta, so no dot reads as a warning. Each account keeps 1 hue, given round the 8 hues in
+- **Hues:** cool, non-semantic identity hues only (blue, teal, violet, slate, sky, indigo, cyan, periwinkle), each
+  between 180° and 265° or a low-saturation slate: no orange, amber, red, green, mint, pink or magenta, so no dot reads
+  as a warning or a status. Each account keeps 1 hue, given round the 8 hues in
   seat ID order (the order the pill labels are made in), so it does not change when usage reorders the list, up to 8 seats
   never share one, and both pools of a shared seat share it. The light theme draws each dot in a deeper shade.
 - **Type (DIP, before the overview’s scale):** title 20 bold; column headers 12.5 semibold caps, muted; account 16 bold;

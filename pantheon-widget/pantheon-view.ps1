@@ -60,11 +60,11 @@ function Format-PantheonAge {
     return (Format-Age ([DateTimeOffset]::FromUnixTimeSeconds([long]$Read).UtcDateTime) $Now)
 }
 
-# Account identity hues: cool and non-semantic only (blue, teal, violet, slate, sky, indigo, cyan, steel), so no dot
-# reads as a warning; 8 of them, so 8 seats never share one, spread by hue and lightness so neighbours differ. Each
+# Account identity hues: cool and non-semantic only (blue, teal, violet, slate, sky, indigo, cyan, periwinkle), every
+# one between 180 and 265 degrees or a low-saturation slate, so no dot reads as green or as a warning; 8 of them, so 8 seats never share one, spread by hue and lightness so neighbours differ. Each
 # dark-theme hue has a deeper light-theme dot that keeps 3:1 against the light card.
-$script:PantheonHues = @('#3B82F6', '#2DD4BF', '#A78BFA', '#94A3B8', '#7DD3FC', '#6366F1', '#22D3EE', '#5EEAD4')
-$script:PantheonLightHues = @{ '#3B82F6' = '#2563EB'; '#2DD4BF' = '#0D9488'; '#A78BFA' = '#7C3AED'; '#94A3B8' = '#64748B'; '#7DD3FC' = '#0284C7'; '#6366F1' = '#3730A3'; '#22D3EE' = '#0E7490'; '#5EEAD4' = '#0F766E' }
+$script:PantheonHues = @('#3B82F6', '#14A8B4', '#A78BFA', '#94A3B8', '#7DD3FC', '#6366F1', '#22D3EE', '#A5B4FC')
+$script:PantheonLightHues = @{ '#3B82F6' = '#2563EB'; '#14A8B4' = '#0B6E75'; '#A78BFA' = '#7C3AED'; '#94A3B8' = '#64748B'; '#7DD3FC' = '#0284C7'; '#6366F1' = '#3730A3'; '#22D3EE' = '#0891B2'; '#A5B4FC' = '#4F46E5' }
 # The 1 amber and the 1 red of the overview and the pill, per theme (light: 4.5:1 or more on the light card and pill).
 $script:PantheonAmber = @{ dark = '#FBBF24'; light = '#A35A00' }
 $script:PantheonRed = @{ dark = '#F87171'; light = '#B91C1C' }
@@ -143,8 +143,23 @@ function Get-PantheonPaceBrush {
     param($Summary, $T)
     $frame = Get-PantheonFrame $T.name
     if ($Summary.status -eq 'Limit reached') { return $frame.red }
-    if ($Summary.level -in 'red', 'amber') { return $frame.amber }
+    if (Test-PantheonPaceRisk $Summary) { return $frame.amber }
     return $frame.sub
+}
+
+# A fresh seat's weekly pace (Get-PaceSummary), shared by the overview's pace word and the pill's pace cue so the 2
+# never disagree; $null for a stale or missing reading.
+function Get-PantheonPace {
+    param($Seat, $Now)
+    if ($null -eq $Seat -or $script:CollectorFailure -or -not (Test-PantheonFresh $Seat (ConvertTo-Unix $Now))) { return $null }
+    $window = New-PantheonWindow $Seat.weekly $Seat.reset 604800
+    return (Get-PaceSummary (Get-PaceInfo $window @(Get-PantheonSamples $Seat) $Now) $Now)
+}
+
+# Pace risk: the pace word is amber ("Too fast", "Cutting close") and the limit is not reached yet.
+function Test-PantheonPaceRisk {
+    param($Summary)
+    return ($null -ne $Summary -and $Summary.status -ne 'Limit reached' -and $Summary.level -in 'red', 'amber')
 }
 
 function Set-PantheonNumber {
@@ -217,10 +232,9 @@ function Add-PantheonScoreDetail {
 }
 
 # The overview's columns (DIP, before the overview's scale): the account column fits its longest name or sub-line
-# plus 48 screen pixels, then Weekly, 5-hour and Score in 3 equal columns, then the arrow right beside the Score column.
+# plus 48 screen pixels, then Weekly, 5-hour and Score share the rest of the card's width in 3 equal columns, then the
+# arrow right beside the Score column. The columns abut (no gap between 2 adjacent columns) and fill the card.
 $script:PantheonColumns = @{ account = 430; number = 160; arrow = 24 }
-# The widest gap allowed between the content of 2 adjacent columns, in screen pixels (the owner's cap is 160).
-$script:PantheonGapPx = 128
 
 function New-PantheonGrid {
     $grid = New-Object Windows.Controls.Grid
@@ -233,26 +247,24 @@ function New-PantheonGrid {
     return $grid
 }
 
-# The column widths from the measured content. Each column's numbers form 1 right-aligned block centred in its column,
-# so the gap from the account text to the weekly block is 48 px plus half the weekly column's spare room, and the gap
-# between 2 blocks is half the spare room of each. No gap passes $script:PantheonGapPx screen pixels: no dead band
-# opens between the name and the numbers, and the arrow stays beside the last column. When the card is too narrow, the
-# number columns, then the account column, give way (the sub-line then ends in an ellipsis).
+# The column widths from the measured content. The account column fits its longest name or sub-line plus 48 screen
+# pixels; Weekly, 5-hour and Score share the rest of the available width in 3 equal columns, each column's numbers 1
+# right-aligned block centred in it, and the arrow sits right after Score, so the list fills the card from edge to edge
+# with its numbers spread evenly. Without a finite width (measuring), each number column is its widest cell plus 16.
+# When the card is too narrow, the number columns, then the account column, give way (the sub-line then ends in an
+# ellipsis).
 function Get-PantheonColumns {
     param([double]$Identity, [double[]]$Numbers, [double]$Scale, [double]$Available, [double[]]$Headers = @(0, 0, 0))
-    $limit = $script:PantheonGapPx / [Math]::Max(1.0, $Scale)
     $room = 48.0 / [Math]::Max(1.0, $Scale)
     $account = [Math]::Ceiling($Identity + $room)
-    $number = [Math]::Floor([Math]::Min($Numbers[0] + 2 * ($limit - $room),
-        [Math]::Min($limit + ($Numbers[0] + $Numbers[1]) / 2, $limit + ($Numbers[1] + $Numbers[2]) / 2))) - 2
     $widest = [Math]::Ceiling((@($Numbers) + @($Headers) | Measure-Object -Maximum).Maximum) + 16
-    $number = [Math]::Max($widest, $number)
     $arrow = 24
-    if ($account + 3 * $number + $arrow -gt $Available) {
-        $number = [Math]::Max($widest, [Math]::Floor(($Available - $account - $arrow) / 3))
+    $number = $widest
+    if (-not [double]::IsInfinity($Available)) {
+        $number = [Math]::Max($widest, ($Available - $account - $arrow) / 3)
         if ($account + 3 * $number + $arrow -gt $Available) { $account = [Math]::Max(200, $Available - 3 * $number - $arrow) }
     }
-    return @{ account = $account; number = $number; arrow = $arrow; width = $account + 3 * $number + $arrow; limit = $limit }
+    return @{ account = $account; number = $number; arrow = $arrow; width = $account + 3 * $number + $arrow }
 }
 
 # Measure the overview's rows and header once.
@@ -305,7 +317,7 @@ function Set-PantheonColumns {
 
 # The overview's scale: from a 760 DIP card the list grows with the screen until its rows (about 54 DIP each) fill the
 # card's height, from 1x up to 2.4x, so a large screen reads like the laptop and no empty band sits under the last row.
-# Update-PantheonView then holds the columns to at most 80% of the card's width.
+# Update-PantheonView then lowers it only when the columns' content would not fit the card's width.
 function Get-PantheonScale {
     param([double]$Height, [int]$Rows)
     if ($Rows -lt 1) { return 1.0 }
@@ -370,10 +382,7 @@ function Add-PantheonRow {
     $read = 'read ' + (Format-PantheonAge $Seat.lastRead $Now)
     if ($null -eq $Seat.lastRead) { $read = 'no reading yet' }
     elseif (-not $Fresh -and $null -ne $Seat.weekly) { $read = 'saved reading from ' + (Format-PantheonAge $Seat.lastRead $Now) }
-    $summary = if ($Fresh) {
-        $window = New-PantheonWindow $Seat.weekly $Seat.reset 604800
-        Get-PaceSummary (Get-PaceInfo $window @(Get-PantheonSamples $Seat) $Now) $Now
-    }
+    $summary = if ($Fresh) { Get-PantheonPace $Seat $Now }
     $resetText = if ($null -ne $Seat.reset) { Format-PantheonTime $Seat.reset 'ddd HH:mm' }
     $dot = New-PantheonDot $Hue.dot
     $identity = New-Object Windows.Controls.StackPanel
@@ -626,8 +635,8 @@ function Update-PantheonView {
     $ui.CardTitle.Text = 'Pantheon'
     $ui.FooterText.Text = if ($script:Refreshing) { 'Refreshing Olympus readings…' } else { 'Readings from Olympus' }
     $selected = $rows | Where-Object { $_.id -eq $script:PantheonSelected } | Select-Object -First 1
-    # The seat detail keeps a centred reading area of at most 1,600 DIP; the overview's width is set to its columns
-    # below, centred in the card, so the title, the rows and the footer share 1 edge.
+    # The seat detail keeps a centred reading area of at most 1,600 DIP; the overview fills the card's width, its
+    # title, rows and footer sharing 1 left and 1 right edge.
     $ui.Card.Child.MaxWidth = if ($selected -or $needsToken) { 1600 } else { [double]::PositiveInfinity }
     # The overview grows with the card's height (Get-PantheonScale); the seat detail and token setup keep 1x.
     $overview = -not $selected -and -not $needsToken -and $script:CardLayout.width -ge 760
@@ -717,21 +726,21 @@ function Update-PantheonView {
         Add-PantheonRow $list $seat $T ($freshIds.ContainsKey($seat.id)) $narrow $Now $rowHeight $hue
     }
     if (-not $narrow) {
-        # Columns sized to their content, centred in the card with the title and footer. The list is drawn as large as
-        # the height allows while the columns take at most 80% of the card's width (never below 1x); a card too narrow
-        # for them at 1x narrows the columns. The gap cap is in screen pixels: the card's own zoom counts with the scale.
+        # The columns fill the card's width: the account column fits its content plus 48 px and the 3 number columns
+        # share the rest, so the title, the rows and the footer run from edge to edge. The list is drawn as large as
+        # the height allows, lowered (never below 1x) only when the columns' content would not fit the width; a card
+        # too narrow for them at 1x narrows the columns. The 48 px is in screen pixels: the card's zoom counts too.
         $inner = $script:CardLayout.width - 42
         $zoom = if ($script:CardLayout.zoom) { [double]$script:CardLayout.zoom } else { 1.0 }
         $measured = Measure-PantheonColumns $list
         $scale = $script:PantheonScale
         while ($scale -gt 1.0) {
             $natural = Get-PantheonColumns $measured.identity $measured.numbers ($scale * $zoom) ([double]::PositiveInfinity) $measured.headers
-            if (($natural.width + 12) * $scale -le 0.8 * $inner) { break }
+            if (($natural.width + 12) * $scale -le $inner) { break }
             $scale = [Math]::Max(1.0, $scale - 0.02)
         }
         if ($scale -ne $script:PantheonScale) { Set-PantheonScale $scale }
-        $cols = Set-PantheonColumns $measured ($scale * $zoom) ($inner / $scale - 12)
-        $ui.Card.Child.MaxWidth = $cols.width + 12
+        [void](Set-PantheonColumns $measured ($scale * $zoom) ($inner / $scale - 12))
     }
     # Every row, the last one too, draws the same full-width rule; the footer sits right under it, with no second
     # hairline and no empty band.
@@ -914,6 +923,10 @@ function Get-PantheonPillMetrics {
         $value = Format-Percent $used
         $level = Get-PantheonLevel $used
         $description = if ($null -eq $used) { "$account weekly usage unknown" } else { "$account $value weekly" }
+        # Pace risk: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share in
+        # the 1 amber below 90% too, so the pill warns before the limit; red stays for 100% only.
+        $pace = Get-PantheonPace $reading $Now
+        if ($level -eq 'neutral' -and (Test-PantheonPaceRisk $pace)) { $level = 'amber'; $description += ", $($pace.status.ToLowerInvariant())" }
         if ($reading -and ($script:CollectorFailure -or -not (Test-PantheonFresh $reading $nowUnix))) {
             $age = if ($null -ne $reading.lastRead) { Format-Age ([DateTimeOffset]::FromUnixTimeSeconds($reading.lastRead)) $Now } else { 'unknown time' }
             $description += ", last read $age"
@@ -950,8 +963,8 @@ function Update-PantheonPillVisual {
         [void]$Ui.PillContent.Children.Add($message)
     }
     foreach ($metric in $State.metrics) {
-        # Each cell: a dot in the account's hue and its muted label over the weekly share (neutral, amber at 90%,
-        # red at 100%), which leads. A 1 DIP hairline, inset from the rim as on the HW pill, sits between cells; even
+        # Each cell: a dot in the account's hue and its muted label over the weekly share (neutral, amber at 90% or
+        # when its pace is too fast, red at 100%), which leads. A 1 DIP hairline, inset from the rim as on the HW pill, sits between cells; even
         # side padding keeps the digits off the hairlines.
         if ($Ui.PillContent.Children.Count) {
             $rule = New-Object Windows.Shapes.Rectangle

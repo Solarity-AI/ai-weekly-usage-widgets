@@ -132,8 +132,8 @@ foreach ($width in 360, 1536, 2560) {
                 $script:UI.Card.BorderBrush.Color.R -eq $script:UI.Card.BorderBrush.Color.B -and
                 $script:UI.Card.BorderBrush.Color.G -eq $script:UI.Card.BorderBrush.Color.B -and
                 $script:UI.Card.CornerRadius.TopLeft -eq 16) ([string]$script:UI.Card.BorderBrush)
-            # Third design pass (#454): the account column fits its content plus 48 DIP, the 3 number columns are
-            # equal, the arrow sits right after Score, and the block is centred in the card with the title and footer.
+            # Fourth design pass (#464): the account column fits its content plus 48 px, the 3 number columns are
+            # equal and share the rest of the width, the arrow sits right after Score, and the list fills the card.
             $grid = $list.Children[0]
             $defs = @($grid.ColumnDefinitions | ForEach-Object { $_.ActualWidth })
             $identityWidths = @($buttons | ForEach-Object {
@@ -145,12 +145,15 @@ foreach ($width in 360, 1536, 2560) {
             Check "the number columns are equal and the arrow sits right after Score at $width px" (
                 [Math]::Abs($defs[1] - $defs[2]) -lt 0.5 -and [Math]::Abs($defs[2] - $defs[3]) -lt 0.5 -and $defs[4] -le 24 -and
                 [Math]::Abs(($defs | Measure-Object -Sum).Sum - $grid.ActualWidth) -lt 1) ($defs -join ',')
-            $cardChild = $script:UI.Card.Child
-            $left = $cardChild.TranslatePoint([Windows.Point]::new(0, 0), $script:UI.Card).X
-            $right = $script:UI.Card.ActualWidth - $left - $cardChild.ActualWidth * $script:PantheonScale
-            Check "the overview is centred in the card at $width px" ([Math]::Abs($left - $right) -le 2) "$left / $right"
-            # The widest gap between the content of adjacent columns, in screen pixels: from the account column's longest
-            # text to the weekly column's widest cell, then between the number columns' widest cells, then to the arrow.
+            # The rows' rules run from edge to edge of the card: no outer margin passes 48 screen pixels (the card's
+            # 20 DIP padding and hairline included) and the 2 sides match.
+            $ruleLeft = $buttons[0].TranslatePoint([Windows.Point]::new(0, 0), $script:UI.Card).X * $layout.zoom
+            $ruleRight = ($script:UI.Card.ActualWidth - $buttons[0].TranslatePoint([Windows.Point]::new($buttons[0].ActualWidth, 0), $script:UI.Card).X) * $layout.zoom
+            Check "the overview fills the card's width, no outer margin over 48 px, at $width px" (
+                $ruleLeft -le 48 -and $ruleRight -le 48 -and [Math]::Abs($ruleLeft - $ruleRight) -le 2) "$([Math]::Round($ruleLeft)) / $([Math]::Round($ruleRight)) px"
+            $rowWidth = $buttons[0].Content.ActualWidth
+            Check "the columns abut and fill the row, no gap between adjacent columns, at $width px" (
+                [Math]::Abs(($defs | Measure-Object -Sum).Sum - $rowWidth) -lt 4) "$(($defs | Measure-Object -Sum).Sum) of $rowWidth"
             $toScreen = $layout.zoom * $script:PantheonScale
             $extent = { param([string]$Name)
                 $boxes = @($buttons | ForEach-Object { $e = & $cell $_.Content $Name
@@ -161,8 +164,12 @@ foreach ($width in 360, 1536, 2560) {
             $spans = @((& $extent 'Weekly'), (& $extent 'Session'), (& $extent 'Score'), (& $extent 'Arrow'))
             $gaps = @(($spans[0][0] - $accountEnd), ($spans[1][0] - $spans[0][1]), ($spans[2][0] - $spans[1][1]), ($spans[3][0] - $spans[2][1])) |
                 ForEach-Object { [Math]::Round($_ * $toScreen) }
-            Check "no gap between adjacent columns passes 160 px at $width px" (
-                @($gaps | Where-Object { $_ -gt 160 -or $_ -lt 8 }).Count -eq 0) ($gaps -join ', ')
+            # The number blocks are spread evenly: their centres sit 1 column width apart, and no content touches.
+            $centres = @($spans[0..2] | ForEach-Object { ($_[0] + $_[1]) / 2 })
+            Check "the number columns spread evenly over the width, no content touching, at $width px" (
+                @($gaps | Where-Object { $_ -lt 8 }).Count -eq 0 -and
+                [Math]::Abs(($centres[1] - $centres[0]) - $defs[1]) -le 4 -and
+                [Math]::Abs(($centres[2] - $centres[1]) - $defs[1]) -le 4) ('content gaps ' + ($gaps -join ', ') + ' px')
             $clipped = @($buttons | Where-Object {
                 $detail = & $cell $_.Content 'Detail'
                 $detail.Measure([Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
@@ -229,7 +236,8 @@ $hueOf = { param([string]$Hex)
     $h = if ($d -eq 0) { 0 } elseif ($max -eq $r) { 60 * ((($g - $b) / $d) % 6) } elseif ($max -eq $g) { 60 * (($b - $r) / $d + 2) } else { 60 * (($r - $g) / $d + 4) }
     if ($h -lt 0) { $h += 360 }
     @{ hue = $h; sat = $(if ($max -eq 0) { 0 } else { $d / $max }) } }
-$warm = @($script:PantheonHues + @($script:PantheonLightHues.Values) | Where-Object { $c = & $hueOf $_; $c.sat -ge 0.25 -and ($c.hue -lt 165 -or $c.hue -gt 275) })
+# Cool means 180-265 degrees (cyan to violet): a saturated hue below 180 reads as green or mint, above 265 as pink.
+$warm = @($script:PantheonHues + @($script:PantheonLightHues.Values) | Where-Object { $c = & $hueOf $_; $c.sat -ge 0.25 -and ($c.hue -lt 180 -or $c.hue -gt 265) })
 Check 'account dots use only cool hues (blue, teal, cyan, indigo, slate, violet), never warm, green or pink' ($warm.Count -eq 0) ($warm -join ',')
 $script:PantheonFrame = $null
 $lightFrame = Get-PantheonFrame 'light'
