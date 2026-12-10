@@ -70,7 +70,8 @@ the 5-hour share and the score go on a line under it (each label wraps with its 
   detail.
 
 The taskbar pill shows each account’s weekly percentage, in descending weekly usage order, with ties by account name and
-unknowns last; over each number, its label in bold caps in the account’s hue, the same hue as its dot in the overview (on the
+unknowns last; over each number, the seat's full name as Olympus gives it (never an abbreviation; a name the registry
+repeats is numbered, "VEGA 2") in bold caps in the account’s hue, the same hue as its dot in the overview (on the
 light theme the label is that hue darkened by half, as on the HW pill), so a dot always matches its label. The numbers follow the level colours above, plus 1 pace
 cue: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share at least in amber, even
 while the ramp would say green, so pace risk shows without opening the card; a share already amber or orange keeps its
@@ -87,7 +88,7 @@ level ramp); a design pass never turns them neutral or grey, even for a "colour 
 
 | Token | Dark | Light |
 | --- | --- | --- |
-| Pill capsule | #2A2A40 → #18182A, full capsule (radius 18) | #FFFFFF → #EEF1F8 |
+| Pill capsule | #2A2A40 → #18182A, full capsule (radius 17) | #FFFFFF → #EEF1F8 |
 | Card | #26263B → #15151F vertical, radius 16, padding 20, the family shadow | #FFFFFF → #F3F5FB |
 | Rim (pill and card) | 1.5 DIP, left to right #22D3EE · #38BDF8 · #2DD4BF · #34D399 · #A3E635 · #FACC15 · #FB923C | same |
 | Logo dot | 14 DIP, #22D3EE → #34D399 | same |
@@ -109,17 +110,20 @@ level ramp); a design pass never turns them neutral or grey, even for a "colour 
   (`tests/test-pantheon-view.ps1`).
 - **Type (DIP, before the overview’s scale):** title 20 bold; column headers 12 semibold caps, muted; account 16 bold;
   sub-line 14.7 (14 narrow); weekly 19 bold; resets 16 semibold, neutral; 5-hour and Score 16 bold; arrow 24; footer
-  15 muted. Pill: label 11.5 bold caps in the account’s hue (10.5 DIP line), weekly share 18 bold in its level colour
-  (17 DIP line), bar 3 DIP.
+  15 muted. Pill (the System Stats pill's sizes, `Painter.Pill` in system-stats-widget's `Render.cs`): 34 DIP tall,
+  8 DIP side padding; label 8.6 bold caps in the account’s hue (9.4 DIP line), weekly share 13 bold in its level colour
+  (15 DIP line, 1.5 DIP into the label's line), bar 2.6 DIP; Segoe UI Variable Display, else Segoe UI.
 - **Pill cells (owner request, #505):** a hue label over the number over a small bar, as on the HW pill
-  (`New-PantheonPillBar`). The bar spans the cell's content width (between the 8 DIP side paddings), 3 DIP tall with
-  fully rounded ends (HW draws 2.6), filled from the left to the weekly share (0–100%), never narrower than it is tall,
+  (`New-PantheonPillBar`). The bar spans the cell's width less HW's 8 DIP inset on each side, 2.6 DIP tall with
+  fully rounded ends, filled from the left to the weekly share (0–100%), never narrower than it is tall,
   on HW's track (#FFFFFF at 14% dark, #111827 at 18% light). The fill is a gradient within the number's own colour (the
   level ramp and the pace cue: an amber number has an amber bar), from 65% to full opacity; an old reading (`*`) has a
-  muted fill and no reading is the track alone. The 10.5, 17 and 3 DIP lines (the bar tucked 0.5 DIP into the digits'
-  empty descent) fit the 32 DIP inside the 35 DIP pill's rim, centred and lifted 0.75 DIP so the room above the caps
-  matches the room under the bar; 8 DIP padding on both sides so digits and bars never touch a hairline, and a 1 DIP
-  hairline 20 DIP tall, inset from the rim as on the HW pill, between cells. The pill shows the weekly share only.
+  muted fill and no reading is the track alone. The 9.4, 15 and 2.6 DIP lines (the share 1.5 DIP into the label's
+  line, the bar 0.4 DIP under the share, as HW draws them) fit the 31 DIP inside the 34 DIP pill's rim, centred and
+  lifted 0.35 DIP to HW's place; the label is drawn 1.4 DIP higher (WPF sets small caps lower in their line than
+  GDI+), so the caps, digits and bar sit within 1 px of HW's at 100 % and 150 %. A cell is at least HW's 44 DIP (38 compact) and grows only to fit its full name, with
+  4 DIP on both sides of the text so a name never touches a hairline; a 1 DIP hairline 15 DIP tall, inset from the rim
+  as on the HW pill, sits between cells. The pill shows the weekly share only.
 - **No progress bars** in the overview (owner rule): the HW card’s bars are not copied.
 
 ## Tokens

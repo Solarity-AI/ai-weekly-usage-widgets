@@ -2106,7 +2106,7 @@ $script:PillXaml = @'
         ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         ShowActivated="False" Opacity="0" Left="-32000" Top="-32000"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
-  <Border x:Name="Pill" CornerRadius="8" BorderThickness="1" Padding="5,0,11,0" Height="35" MinWidth="88" Cursor="Hand">
+  <Border x:Name="Pill" CornerRadius="8" BorderThickness="1" Padding="5,0,11,0" Height="34" MinWidth="88" Cursor="Hand">
     <StackPanel x:Name="PillContent" Orientation="Horizontal" VerticalAlignment="Center">
       <Grid Width="26" Height="26" Margin="0,0,8,0" VerticalAlignment="Center">
         <Ellipse x:Name="RingTrack" StrokeThickness="3.5"/>
@@ -2585,17 +2585,18 @@ function Get-PillSpot {
 }
 
 function Get-PillFitHeight {
-    # Pill height in DIPs that fits inside a horizontal taskbar of TaskbarPx physical pixels (35 DIP max, 24 min).
+    # Pill height in DIPs that fits inside a horizontal taskbar of TaskbarPx physical pixels (34 DIP max, the System
+    # Stats pill's height, 24 min).
     param([int]$TaskbarPx, [double]$Scale)
-    if ($TaskbarPx -le 0 -or $Scale -le 0) { return 35.0 }
-    return [Math]::Max(24.0, [Math]::Min(35.0, [Math]::Floor(($TaskbarPx - 2) / $Scale)))
+    if ($TaskbarPx -le 0 -or $Scale -le 0) { return 34.0 }
+    return [Math]::Max(24.0, [Math]::Min(34.0, [Math]::Floor(($TaskbarPx - 2) / $Scale)))
 }
 
 function Set-PillFit {
     param($P)
     $tb = Get-TaskbarRect $P.Bar
     if ($null -eq $tb) { return }
-    $target = 35.0
+    $target = 34.0
     if (($tb.Right - $tb.Left) -ge ($tb.Bottom - $tb.Top)) {
         $scale = [Windows.Media.VisualTreeHelper]::GetDpi($P.Win).DpiScaleY
         $target = Get-PillFitHeight ($tb.Bottom - $tb.Top) $scale

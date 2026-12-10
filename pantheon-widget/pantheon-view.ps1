@@ -965,19 +965,15 @@ function Get-PantheonPillMetrics {
     $nowUnix = ConvertTo-Unix $Now
     $labels = @{}
     $hues = Get-PantheonHueMap $Rows
-    # Assign abbreviations in seat ID order so they stay with the same account as readings change.
+    # Each cell is labelled with the seat's full name as Olympus gives it, in HW's caps (owner request: full names,
+    # never abbreviations). Labels are given in seat ID order, so a name the registry repeats is numbered the same way
+    # as readings change.
     $metrics = foreach ($group in @($Rows | Group-Object { $_.seatId } | Sort-Object Name)) {
         $account = ($group.Group[0].name -replace ' · (Gemini|Claude and GPT)$', '').Trim()
-        $letters = ($account -replace '[^\p{L}\p{N}]','').ToUpperInvariant()
-        if (-not $letters) { $letters = $group.Name.ToUpperInvariant() }
-        $n = if ($letters.Length -le 3) { $letters.Length } else { 2 }
-        $label = $letters.Substring(0,$n)
-        # Extend a colliding abbreviation, then number it if the registry even repeats the full name.
-        while ($labels.ContainsKey($label) -and $n -lt [Math]::Min(4,$letters.Length)) {
-            $n++; $label = $letters.Substring(0,$n)
-        }
-        $suffix = 2; $prefix = $label
-        while ($labels.ContainsKey($label)) { $label = "$prefix$suffix"; $suffix++ }
+        $prefix = ($account -replace '\s+', ' ').Trim().ToUpperInvariant()
+        if (-not $prefix) { $prefix = ([string]$group.Name).ToUpperInvariant() }
+        $label = $prefix; $suffix = 2
+        while ($labels.ContainsKey($label)) { $label = "$prefix $suffix"; $suffix++ }
         $labels[$label] = $true
         $reading = $group.Group | Where-Object {
             $null -ne $_.weekly -and ($null -eq $_.reset -or $_.reset -gt $nowUnix)
@@ -1021,9 +1017,16 @@ function Set-PantheonPillState {
 # 14% dark, #111827 at 18% light), filled from the left to the weekly share with a gradient within the number's level
 # colour, never narrower than it is tall (a dot even at 0-2%). An old reading's fill is muted; no reading is the track
 # alone. 2 star columns (share : 100 - share) size the fill, so it follows the cell's width without measuring.
-$script:PantheonBarHeight = 3
-# The pill cell's 3 lines (DIP): the label over the share over the bar, inside the 32 DIP within the 35 DIP pill's rim.
-$script:PantheonPillType = @{ label = 11.5; labelLine = 10.5; value = 18; valueLine = 17; barGap = -0.5; lift = 1.5 }
+$script:PantheonBarHeight = 2.6
+# The pill cell's 3 lines (DIP), HW's sizes (Painter.Pill in system-stats-widget's Render.cs): an 8.6 bold label in a
+# 9.4 line over a 13 bold share in a 15 line that starts 1.5 higher, over the 2.6 bar 0.4 below, inside the 31 DIP
+# within the 34 DIP pill's rim, lifted 0.35 so the block starts 3.7 DIP from the pill's top, as on HW. WPF sets small
+# caps about 1.4 DIP lower in their line than GDI+ does, so the label is drawn that much higher (a render shift, no
+# layout change); then the caps, digits and bar land within 1 px of HW's at 100 % and 150 %. The text keeps 4 DIP from
+# each side of the cell and the bar 8 DIP (HW's inset), so a 44 DIP cell (HW's) holds a short name and a longer name
+# widens only its own cell.
+$script:PantheonPillType = @{ label = 8.6; labelLine = 9.4; value = 13; valueLine = 15; valueGap = -1.5; barGap = 0.4; lift = 0.7
+    labelRaise = 1.4; textPad = 4; barInset = 8; cell = 44; compactCell = 38; hairline = 15 }
 
 function New-PantheonPillBar {
     param($Used, $Brush, [bool]$Stale, [bool]$Dark)
@@ -1066,50 +1069,55 @@ function Update-PantheonPillVisual {
     # The HW pill: a gradient capsule with a 1.5 DIP rainbow rim and hairlines between the cells.
     $frame = Get-PantheonFrame $theme.name
     $Ui.Pill.Background = $frame.pill; $Ui.Pill.BorderBrush = $frame.rim; $Ui.Pill.BorderThickness = '1.5'
-    $Ui.Pill.CornerRadius = 18; $Ui.Pill.Padding = '8,0'
+    $Ui.Pill.CornerRadius = 17; $Ui.Pill.Padding = '8,0'
     if (-not $State.metrics.Count) {
         $message = New-TextBlock $State.a11y 13 $theme.pillFgB 'SemiBold'
         [void]$Ui.PillContent.Children.Add($message)
     }
     foreach ($metric in $State.metrics) {
-        # Each cell, as on the HW pill: the account's label in bold caps in its own hue over the weekly share in its
-        # level colour (amber too when its pace is too fast), which leads, over a 3 DIP bar filled to that share in the
-        # same colour (owner request, #505). A 1 DIP hairline, inset from the rim, sits between cells; even side
-        # padding keeps the digits and the bar off the hairlines.
+        # Each cell, as on the HW pill: the seat's full name in bold caps in its own hue over the weekly share in its
+        # level colour (amber too when its pace is too fast), which leads, over a 2.6 DIP bar filled to that share in
+        # the same colour (owner request, #505). A 1 DIP hairline 15 DIP tall, inset from the rim, sits between cells;
+        # even side padding keeps the name, the digits and the bar off the hairlines.
+        $type = $script:PantheonPillType
         if ($Ui.PillContent.Children.Count) {
             $rule = New-Object Windows.Shapes.Rectangle
-            $rule.Name = 'Hairline'; $rule.Width = 1; $rule.Height = 20; $rule.Fill = $frame.divider
+            $rule.Name = 'Hairline'; $rule.Width = 1; $rule.Height = $type.hairline; $rule.Fill = $frame.divider
             $rule.VerticalAlignment = 'Center'; $rule.SnapsToDevicePixels = $true; $rule.UseLayoutRounding = $true
             [void]$Ui.PillContent.Children.Add($rule)
         }
         $cell = New-Object Windows.Controls.Border
-        $cell.Name = 'Cell'; $cell.Padding = '8,0'
-        $cell.MinWidth = if ($script:Settings.compact) { 40 } else { 44 }
+        $cell.Name = 'Cell'; $cell.Padding = New-Object Windows.Thickness($type.textPad, 0, $type.textPad, 0)
+        $cell.MinWidth = if ($script:Settings.compact) { $type.compactCell } else { $type.cell }
         $stack = New-Object Windows.Controls.StackPanel
         $hue = $frame.hues[$metric.hue]
-        $label = New-TextBlock $metric.label $script:PantheonPillType.label $(if ($hue) { $hue.text } else { $frame.sub }) 'Bold'
-        $label.Name = 'Label'; $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = $script:PantheonPillType.labelLine
+        $label = New-TextBlock $metric.label $type.label $(if ($hue) { $hue.text } else { $frame.sub }) 'Bold'
+        $label.Name = 'Label'; $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = $type.labelLine
+        $label.RenderTransform = New-Object Windows.Media.TranslateTransform(0, -$type.labelRaise)
         $brush = Get-PantheonLevelBrush $metric.level $theme
-        $value = New-TextBlock $metric.value $script:PantheonPillType.value $brush 'Bold'
-        $value.Name = 'Value'; $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = $script:PantheonPillType.valueLine
+        $value = New-TextBlock $metric.value $type.value $brush 'Bold'
+        $value.Name = 'Value'; $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = $type.valueLine
+        $value.Margin = New-Object Windows.Thickness(0, $type.valueGap, 0, 0)
         [Windows.Documents.Typography]::SetNumeralAlignment($value, [Windows.FontNumeralAlignment]::Tabular)
         foreach ($text in $label,$value) {
-            $text.FontFamily = 'Segoe UI Variable Text, Segoe UI'; $text.TextAlignment = 'Center'; $text.TextWrapping = 'NoWrap'
+            # HW's face: Segoe UI Variable Display where installed, else Segoe UI.
+            $text.FontFamily = 'Segoe UI Variable Display, Segoe UI'; $text.TextAlignment = 'Center'; $text.TextWrapping = 'NoWrap'
         }
         [void]$stack.Children.Add($label); [void]$stack.Children.Add($value)
         $fit = New-Object Windows.Controls.Viewbox
         $fit.StretchDirection = 'DownOnly'; $fit.Child = $stack
-        # The bar sits outside the Viewbox, so it spans the cell's content width (between the 8 DIP paddings) whatever
-        # the text's width. Its top margin tucks it into the empty descent under the digits.
+        # The bar sits outside the Viewbox, so it spans the cell's width less HW's 8 DIP inset on each side whatever
+        # the text's width.
         $bar = New-PantheonPillBar $metric.weekly $(if ($metric.stale) { $frame.sub } else { $brush }) ([bool]$metric.stale) ($theme.name -ne 'light')
-        $bar.Margin = New-Object Windows.Thickness(0, $script:PantheonPillType.barGap, 0, 0)
+        $inset = $type.barInset - $type.textPad
+        $bar.Margin = New-Object Windows.Thickness($inset, $type.barGap, $inset, 0)
         $content = New-Object Windows.Controls.StackPanel
         $content.Name = 'CellContent'; $content.VerticalAlignment = 'Center'
         # The label's caps sit below its line's top, so the centred block is lifted a little to even the room above the
         # caps and below the bar. A negative top margin places it exactly where a bottom margin would, but shrinks
         # the cell instead of growing it: at 110 % display scale layout rounding grew a bottom margin until the cell
-        # (32.6 DIP) overflowed the 32 DIP inside the pill's rim.
-        $content.Margin = New-Object Windows.Thickness(0, -$script:PantheonPillType.lift, 0, 0)
+        # overflowed the room inside the pill's rim.
+        $content.Margin = New-Object Windows.Thickness(0, -$type.lift, 0, 0)
         [void]$content.Children.Add($fit); [void]$content.Children.Add($bar)
         $cell.Child = $content
         [void]$Ui.PillContent.Children.Add($cell)
