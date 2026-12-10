@@ -60,14 +60,11 @@ function Format-PantheonAge {
     return (Format-Age ([DateTimeOffset]::FromUnixTimeSeconds([long]$Read).UtcDateTime) $Now)
 }
 
-# Account identity hues: cool and non-semantic only (blue, teal, violet, slate, sky, indigo, cyan, steel), so no dot
-# reads as a warning; 8 of them, so 8 seats never share one, spread by hue and lightness so neighbours differ. Each
-# dark-theme hue has a deeper light-theme dot that keeps 3:1 against the light card.
-$script:PantheonHues = @('#3B82F6', '#2DD4BF', '#A78BFA', '#94A3B8', '#7DD3FC', '#6366F1', '#22D3EE', '#5EEAD4')
-$script:PantheonLightHues = @{ '#3B82F6' = '#2563EB'; '#2DD4BF' = '#0D9488'; '#A78BFA' = '#7C3AED'; '#94A3B8' = '#64748B'; '#7DD3FC' = '#0284C7'; '#6366F1' = '#3730A3'; '#22D3EE' = '#0E7490'; '#5EEAD4' = '#0F766E' }
-# The 1 amber and the 1 red of the overview and the pill, per theme (light: 4.5:1 or more on the light card and pill).
-$script:PantheonAmber = @{ dark = '#FBBF24'; light = '#A35A00' }
-$script:PantheonRed = @{ dark = '#F87171'; light = '#B91C1C' }
+# The system stats (HW) widget's look: its metric hues, one per account, and its rainbow rim. The cool HW hues come first
+# (sky, teal, lime, indigo), HW's Pinned violet and rim cyan, then the warm amber and orange last, so a dot reads as a warning
+# only with 7 seats or more; 8 seats never share one.
+$script:PantheonHues = @('#38BDF8', '#2DD4BF', '#A3E635', '#A5B4FC', '#A78BFA', '#22D3EE', '#FBBF24', '#FB923C')
+$script:PantheonRim = @('#22D3EE', '#38BDF8', '#2DD4BF', '#34D399', '#A3E635', '#FACC15', '#FB923C')
 
 # Each account keeps its hue while readings change: hues go round in seat ID order, like the pill labels,
 # so both pools of a shared seat share one.
@@ -80,65 +77,91 @@ function Get-PantheonHueMap {
     return $map
 }
 
+# A hue as text: as is on the dark theme, darkened by half on the light one (HW's label tint).
+function Get-PantheonHueText {
+    param([string]$Hex, [bool]$Dark)
+    if ($Dark) { return $Hex }
+    $v = [Convert]::ToInt32($Hex.TrimStart('#'), 16)
+    return ('#{0:X2}{1:X2}{2:X2}' -f ((($v -shr 16) -band 255) -shr 1), ((($v -shr 8) -band 255) -shr 1), (($v -band 255) -shr 1))
+}
+
 function Get-PantheonFrame {
     param([string]$Theme)
     if ($script:PantheonFrame -and $script:PantheonFrame.name -eq $Theme) { return $script:PantheonFrame }
     $color = { param($hex) [Windows.Media.ColorConverter]::ConvertFromString($hex) }
     $gradient = { param($from, $to, $angle) $b = New-Object Windows.Media.LinearGradientBrush((& $color $from), (& $color $to), [double]$angle); $b.Freeze(); $b }
     $dark = $Theme -ne 'light'
-    $mode = if ($dark) { 'dark' } else { 'light' }
+    # HW's rim: cyan on the left through teal, green, lime and yellow to orange on the right, 1.5 DIP.
+    $rim = New-Object Windows.Media.LinearGradientBrush
+    $rim.StartPoint = '0,0'; $rim.EndPoint = '1,0'
+    for ($i = 0; $i -lt $script:PantheonRim.Count; $i++) {
+        $rim.GradientStops.Add((New-Object Windows.Media.GradientStop((& $color $script:PantheonRim[$i]), ($i / ($script:PantheonRim.Count - 1.0)))))
+    }
+    $rim.Freeze()
     $hues = @{}
-    foreach ($hue in $script:PantheonHues) { $hues[$hue] = @{ dot = (Get-Brush $(if ($dark) { $hue } else { $script:PantheonLightHues[$hue] })) } }
+    foreach ($hue in $script:PantheonHues) { $hues[$hue] = @{ dot = (Get-Brush $hue); text = (Get-Brush (Get-PantheonHueText $hue $dark)) } }
     $script:PantheonFrame = @{
-        name = $Theme; hues = $hues
-        # A 1 DIP neutral hairline round the card and the pill, as on the HW widget's calm frame: no colour in the rim.
-        border = (Get-Brush $(if ($dark) { '#33FFFFFF' } else { '#38111827' }))
+        name = $Theme; rim = $rim; hues = $hues
         fg = (Get-Brush $(if ($dark) { '#F8FAFC' } else { '#111827' }))
-        amber = (Get-Brush $script:PantheonAmber[$mode])
-        red = (Get-Brush $script:PantheonRed[$mode])
+        # The level ramp (DESIGN.md): green, amber, orange, red only for a reached limit. On the light card the
+        # family's orange (#9A3412) reads as red and its amber (#92400E) as rust, so Pantheon uses clearer ones.
+        green = (Get-Brush $(if ($dark) { '#34D399' } else { '#047857' }))
+        amber = (Get-Brush $(if ($dark) { '#FBBF24' } else { '#8A5A00' }))
+        orange = (Get-Brush $(if ($dark) { '#FB923C' } else { '#C2410C' }))
+        red = (Get-Brush $(if ($dark) { '#F87171' } else { '#B91C1C' }))
         card = $(if ($dark) { & $gradient '#26263B' '#15151F' 90 } else { & $gradient '#FFFFFF' '#F3F5FB' 90 })
         pill = $(if ($dark) { & $gradient '#2A2A40' '#18182A' 90 } else { & $gradient '#FFFFFF' '#EEF1F8' 90 })
         mark = (& $gradient '#22D3EE' '#34D399' 45)
         rule = (Get-Brush $(if ($dark) { '#1AFFFFFF' } else { '#1F111827' }))
         divider = (Get-Brush $(if ($dark) { '#4DFFFFFF' } else { '#40111827' }))
-        # Muted text one step brighter than the family's sub text, so the sub-line, the column headers and the
-        # pill labels read well on the dark card (8.9:1 and more; light 7:1 and more).
-        sub = (Get-Brush $(if ($dark) { '#C3C8DA' } else { '#4A5368' }))
+        # The family's sub text (#A5ABC3 / #5B6478): the sub-line, column headers, chip, arrows, footer and dashes.
+        sub = (Get-Brush $(if ($dark) { '#A5ABC3' } else { '#5B6478' }))
     }
     return $script:PantheonFrame
 }
 
-# Colour only for meaning: a weekly share is neutral text below 90%, amber at 90-99% and red only at 100%, when the
-# limit is reached. No reading is a muted dash.
+# A share used in the level ramp: green up to 50%, amber above 50%, orange above 75%, red only at 100%, when the
+# limit is reached (a nearly full limit is orange). No reading is a muted dash.
 function Get-PantheonLevel {
     param($Used)
     if ($null -eq $Used) { return 'gray' }
     if ([double]$Used -ge 100) { return 'red' }
-    if ([double]$Used -ge 90) { return 'amber' }
-    return 'neutral'
+    $level = Get-LevelKey (100.0 - [double]$Used)
+    if ($level -eq 'red') { return 'orange' }
+    return $level
 }
 
-# The text brush of a level: neutral text, Pantheon's 1 amber, its 1 red, or muted for no reading.
+# The text brush of a level, from Pantheon's ramp; muted for no reading.
 function Get-PantheonLevelBrush {
     param([string]$Level, $T)
     $frame = Get-PantheonFrame $T.name
     switch ($Level) {
         'red' { return $frame.red }
+        'orange' { return $frame.orange }
         'amber' { return $frame.amber }
-        'gray' { return $frame.sub }
-        default { return $frame.fg }
+        'green' { return $frame.green }
+        'neutral' { return $frame.fg }
+        default { return $frame.sub }
     }
+}
+
+# A score's band: green from 80, amber from 50, neutral text below (a low score is not an alarm, so never red).
+function Get-PantheonScoreLevel {
+    param($Score)
+    if ($null -eq $Score -or $null -eq $Score.score) { return 'gray' }
+    if ([double]$Score.score -ge 80) { return 'green' }
+    if ([double]$Score.score -ge 50) { return 'amber' }
+    return 'neutral'
 }
 
 # The family ring colour for a level, for the seat detail's chart line.
 function Get-PantheonRingKey {
     param([string]$Level)
-    if ($Level -in 'red', 'amber', 'gray') { return $Level }
-    return 'green'
+    if ($Level -in 'red', 'amber', 'orange', 'green') { return $Level }
+    return 'gray'
 }
 
-# The pace word: red only when the limit is reached, amber when it runs fast or close, else muted text. It is the
-# overview's 1 amber cue below 90%.
+# The pace word: red only when the limit is reached, amber when it runs fast or close, else muted text.
 function Get-PantheonPaceBrush {
     param($Summary, $T)
     $frame = Get-PantheonFrame $T.name
@@ -156,20 +179,20 @@ function Set-PantheonNumber {
 }
 
 function New-PantheonPercent {
-    # -Neutral (the 5-hour share): neutral text at any value below 100%, red only when that limit is reached.
-    param($Used, $T, [double]$Size = 18, [switch]$Neutral)
+    # A share in its level colour; a zero share is the quietest value in its column, so muted, not a loud green.
+    param($Used, $T, [double]$Size = 18)
     $level = Get-PantheonLevel $Used
-    if ($Neutral -and $level -eq 'amber') { $level = 'neutral' }
     $text = if ($null -ne $Used) { Format-UsedShare $Used } else { '—' }
+    if ($null -ne $Used -and [double]$Used -eq 0) { $level = 'gray' }
     return (New-TextBlock $text $Size (Get-PantheonLevelBrush $level $T) 'Bold')
 }
 
-# A seat's 0-100 score for today, in neutral text at every value (the pill never shows it); no score is a muted dash.
+# A seat's 0-100 score for today in its band (green from 80, amber from 50, neutral below); no score is a muted
+# dash. The pill never shows it.
 function New-PantheonScore {
     param($Score, $T, [double]$Size = 18)
-    $known = $null -ne $Score -and $null -ne $Score.score
-    $text = if ($known) { [string]$Score.score } else { '—' }
-    $brush = Get-PantheonLevelBrush $(if ($known) { 'neutral' } else { 'gray' }) $T
+    $text = if ($null -ne $Score -and $null -ne $Score.score) { [string]$Score.score } else { '—' }
+    $brush = Get-PantheonLevelBrush (Get-PantheonScoreLevel $Score) $T
     $block = New-TextBlock $text $Size $brush 'Bold'
     $tip = if ($null -eq $Score) { 'No score for today' } elseif ($null -eq $Score.score) { 'No score data today' }
         else { "Score today $($Score.score) of 100" }
@@ -321,9 +344,10 @@ function Set-PantheonScale {
     $ui.Card.Child.MaxHeight = [Math]::Max(0, ($script:CardLayout.height - 32) / $Scale)
 }
 
-# Machine, then the pace word in its status colour, the weekly reset and the reading's age, on 1 muted line.
+# Machine, then the pace word in its status colour, the weekly reset and the reading's age, on 1 muted line;
+# -Narrow breaks it before the reset, so no line ends in a dangling separator.
 function New-PantheonSubLine {
-    param($Seat, $Summary, [string]$ResetText, [string]$Read, $T, [double]$Size)
+    param($Seat, $Summary, [string]$ResetText, [string]$Read, $T, [double]$Size, [switch]$Narrow)
     $line = New-TextBlock '' $Size (Get-PantheonFrame $T.name).sub
     $line.Name = 'Detail'; $line.TextWrapping = 'NoWrap'; $line.TextTrimming = 'CharacterEllipsis'
     $parts = New-Object System.Collections.ArrayList
@@ -333,10 +357,12 @@ function New-PantheonSubLine {
         $pace.Foreground = Get-PantheonPaceBrush $Summary $T
         [void]$parts.Add($pace)
     }
+    $break = $parts.Count
     if ($ResetText) { [void]$parts.Add((New-Object Windows.Documents.Run(("resets $ResetText").Replace(' ', [string][char]0x00A0)))) }
     [void]$parts.Add((New-Object Windows.Documents.Run($Read.Replace(' ', [string][char]0x00A0))))
     for ($i = 0; $i -lt $parts.Count; $i++) {
-        if ($i) { $line.Inlines.Add((New-Object Windows.Documents.Run(' · '))) }
+        if ($Narrow -and $i -eq $break -and $i) { $line.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
+        elseif ($i) { $line.Inlines.Add((New-Object Windows.Documents.Run(' · '))) }
         $line.Inlines.Add($parts[$i])
     }
     return $line
@@ -363,10 +389,8 @@ function Add-PantheonRow {
     $account = New-TextBlock $Seat.name 16 $T.fgB 'Bold'
     $account.Name = 'Account'; $account.TextWrapping = 'NoWrap'; $account.TextTrimming = 'CharacterEllipsis'
     $weekly = Set-PantheonNumber (New-PantheonPercent $Seat.weekly $T 19) 'Weekly'
-    $session = Set-PantheonNumber (New-PantheonPercent $Seat.fiveHour $T 16 -Neutral) 'Session'
+    $session = Set-PantheonNumber (New-PantheonPercent $Seat.fiveHour $T 16) 'Session'
     $score = Set-PantheonNumber (New-PantheonScore $Seat.score $T 16) 'Score'
-    # The weekly share leads in bold; the 5-hour share and the score follow one weight lighter.
-    $session.FontWeight = 'SemiBold'; $score.FontWeight = 'SemiBold'
     $read = 'read ' + (Format-PantheonAge $Seat.lastRead $Now)
     if ($null -eq $Seat.lastRead) { $read = 'no reading yet' }
     elseif (-not $Fresh -and $null -ne $Seat.weekly) { $read = 'saved reading from ' + (Format-PantheonAge $Seat.lastRead $Now) }
@@ -379,7 +403,7 @@ function Add-PantheonRow {
     $identity = New-Object Windows.Controls.StackPanel
     $identity.Name = 'Identity'
     [void]$identity.Children.Add($account)
-    $sub = New-PantheonSubLine $Seat $summary $resetText $read $T $(if ($Narrow) { 14 } else { 14.7 })
+    $sub = New-PantheonSubLine $Seat $summary $resetText $read $T $(if ($Narrow) { 14 } else { 14.7 }) -Narrow:$Narrow
     $sub.Margin = '0,2,0,0'
     if ($Narrow) {
         # Too narrow for columns: the weekly share sits right of the name, the 5-hour share and score under it.
@@ -605,7 +629,7 @@ function Update-PantheonView {
     }
     # The HW widget's frame: a dark gradient card with a 1 DIP neutral hairline, a gradient logo dot and a bold title.
     $frame = Get-PantheonFrame $T.name
-    $ui.Card.Background = $frame.card; $ui.Card.BorderBrush = $frame.border; $ui.Card.BorderThickness = '1'
+    $ui.Card.Background = $frame.card; $ui.Card.BorderBrush = $frame.rim; $ui.Card.BorderThickness = '1.5'
     $ui.Card.CornerRadius = '16'; $ui.Card.Padding = '20'
     $ui.CardMark.Background = $frame.mark; $ui.CardMark.Width = 14; $ui.CardMark.Height = 14; $ui.CardMark.CornerRadius = '7'
     # The logo dot's centre sits on the rows' dot column and the title starts where the account names start.
@@ -614,7 +638,7 @@ function Update-PantheonView {
     # The seat chip ends where the rows' rules end, its text in the brighter muted tone.
     $ui.PlanBadge.Margin = '0'; $ui.PlanText.Foreground = $frame.sub
     $ui.Divider.Background = $frame.rule; $ui.Divider.Visibility = 'Visible'
-    $ui.FooterText.FontSize = 14; $ui.FooterText.Foreground = $frame.sub; $ui.FooterText.Margin = '0,9,0,0'
+    $ui.FooterText.FontSize = 15; $ui.FooterText.Foreground = $frame.sub; $ui.FooterText.Margin = '0,9,0,0'
     $header = $ui.PantheonHeader
     Set-PantheonScrollTheme $ui.PantheonScroll $T
     Set-PantheonScrollTheme $ui.PantheonDetailScroll $T
@@ -699,7 +723,7 @@ function Update-PantheonView {
         $columns.Margin = '4,0,8,8'
         $names = 'ACCOUNT','WEEKLY','5-HOUR','SCORE'
         for ($i=0; $i -lt $names.Count; $i++) {
-            $label = New-TextBlock $names[$i] 12.5 $frame.sub 'SemiBold'
+            $label = New-TextBlock $names[$i] 12 $frame.sub 'SemiBold'
             if ($i -eq 0) { $label.Margin = '22,0,0,0' } else { $label.HorizontalAlignment = 'Center' }
             Add-PantheonCell $columns $label $i
         }
@@ -941,18 +965,18 @@ function Update-PantheonPillVisual {
     $Ui.Pill.ToolTip = $State.a11y
     [Windows.Automation.AutomationProperties]::SetName($Ui.Pill, $State.a11y)
     $Ui.PillContent.Children.Clear()
-    # The HW pill: a gradient capsule with a 1 DIP neutral hairline and hairlines between the cells.
+    # The HW pill: a gradient capsule with a 1.5 DIP rainbow rim and hairlines between the cells.
     $frame = Get-PantheonFrame $theme.name
-    $Ui.Pill.Background = $frame.pill; $Ui.Pill.BorderBrush = $frame.border; $Ui.Pill.BorderThickness = '1'
+    $Ui.Pill.Background = $frame.pill; $Ui.Pill.BorderBrush = $frame.rim; $Ui.Pill.BorderThickness = '1.5'
     $Ui.Pill.CornerRadius = 18; $Ui.Pill.Padding = '8,0'
     if (-not $State.metrics.Count) {
         $message = New-TextBlock $State.a11y 13 $theme.pillFgB 'SemiBold'
         [void]$Ui.PillContent.Children.Add($message)
     }
     foreach ($metric in $State.metrics) {
-        # Each cell: a dot in the account's hue and its muted label over the weekly share (neutral, amber at 90%,
-        # red at 100%), which leads. A 1 DIP hairline, inset from the rim as on the HW pill, sits between cells; even
-        # side padding keeps the digits off the hairlines.
+        # Each cell, as on the HW pill: the account's label in bold caps in its own hue over the weekly share in its
+        # level colour, which leads. A 1 DIP hairline, inset from the rim, sits between cells; even side padding keeps
+        # the digits off the hairlines.
         if ($Ui.PillContent.Children.Count) {
             $rule = New-Object Windows.Shapes.Rectangle
             $rule.Name = 'Hairline'; $rule.Width = 1; $rule.Height = 20; $rule.Fill = $frame.divider
@@ -965,24 +989,16 @@ function Update-PantheonPillVisual {
         $stack = New-Object Windows.Controls.StackPanel
         $stack.VerticalAlignment = 'Center'
         $hue = $frame.hues[$metric.hue]
-        $head = New-Object Windows.Controls.StackPanel
-        $head.Orientation = 'Horizontal'; $head.HorizontalAlignment = 'Center'
-        $dot = New-Object Windows.Shapes.Ellipse
-        $dot.Name = 'Dot'; $dot.Width = 8; $dot.Height = 8; $dot.Margin = '0,0,4,0'; $dot.VerticalAlignment = 'Center'
-        $dot.Fill = if ($hue) { $hue.dot } else { $theme.pillDimB }
-        # A 12 DIP label and an 8 DIP dot balance the 19 DIP share under them.
-        $label = New-TextBlock $metric.label 12 $frame.sub 'Bold'
-        $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = 14
-        [void]$head.Children.Add($dot); [void]$head.Children.Add($label)
-        $value = New-TextBlock $metric.value 17 (Get-PantheonLevelBrush $metric.level $theme) 'Bold'
-        # 14 + 16 DIP lines in the 33 DIP inside the pill's hairline leave about 1.5 DIP of air above the label and
-        # under the digits, so the room above, between the 2 rows and below is even.
-        $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = 16
+        $label = New-TextBlock $metric.label 11.5 $(if ($hue) { $hue.text } else { $frame.sub }) 'Bold'
+        $label.Name = 'Label'; $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = 13
+        $value = New-TextBlock $metric.value 19.5 (Get-PantheonLevelBrush $metric.level $theme) 'Bold'
+        # 13 + 19 DIP lines fill the 32 DIP inside the pill's 1.5 DIP rim, so the share dominates the cell.
+        $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = 19
         [Windows.Documents.Typography]::SetNumeralAlignment($value, [Windows.FontNumeralAlignment]::Tabular)
         foreach ($text in $label,$value) {
             $text.FontFamily = 'Segoe UI Variable Text, Segoe UI'; $text.TextAlignment = 'Center'; $text.TextWrapping = 'NoWrap'
         }
-        [void]$stack.Children.Add($head); [void]$stack.Children.Add($value)
+        [void]$stack.Children.Add($label); [void]$stack.Children.Add($value)
         $fit = New-Object Windows.Controls.Viewbox
         $fit.StretchDirection = 'DownOnly'; $fit.Child = $stack; $cell.Child = $fit
         [void]$Ui.PillContent.Children.Add($cell)
