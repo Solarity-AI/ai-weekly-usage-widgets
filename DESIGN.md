@@ -36,7 +36,42 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
   goes; the verdict (share used, pace) always stays.
 - Each section leads with its verdict (share used, *On pace*, the limit's share used), details after.
 
-Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview aligns account, machine or seat, weekly usage, 5-hour usage, pace, weekly reset and last read. At narrow widths, these fields stack within each scrollable row. Weekly and 5-hour percentages use the family’s level text colours. The taskbar pill shows each account’s label and weekly percentage side by side in descending weekly usage order, with ties by account name and unknowns last. It uses the higher of the 2 Antigravity pools to represent that account. Token setup uses a narrower card sized to its instructions.
+Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview is a list of
+seats, highest weekly usage first, with 4 columns: Account, Weekly, 5-hour and Score. Each row is at least 60 DIP
+(sharing the card's spare height, up to 92 DIP) with a 1 DIP rule under it; it holds a 10 DIP dot in the account’s hue, the account
+name and a muted sub-line: the machine, the pace word in its status colour, "resets Fri 09:51" and "read 3m ago"
+("saved reading from 2h 0m ago" when the reading is old). The 3 numbers sit in fixed columns on the right, bold,
+right-aligned and tabular, in the level colours. There is no hero block and no progress bar; the title row holds the
+logo dot, the title and the "8 seats · 9 limits" chip. Like the HW card, the overview and the seat detail fill the card
+edge to edge (at most 1,600 DIP, centred), so the title, rows and footer line up with the rim in both views. From a 1,800 DIP wide card (a 2560 px
+monitor) the overview is drawn 1.3× larger so it reads like the laptop’s. Below 760 DIP the weekly share sits right of the name
+and the 5-hour share and score go on a line under it.
+The taskbar pill shows each account’s label (in its hue) over its weekly percentage, in descending weekly usage order,
+with ties by account name and unknowns last. It uses the higher of the 2 Antigravity pools to represent that account.
+Token setup uses a narrower card sized to its instructions.
+
+### Pantheon (Windows): the system stats widget’s look
+
+Pantheon takes the HW widget’s (system stats) frame, hues and type, set at runtime in
+`pantheon-widget/pantheon-view.ps1` (`Get-PantheonFrame`, `$script:PantheonHues`); the other widgets keep the frame above.
+
+| Token | Dark | Light |
+| --- | --- | --- |
+| Pill capsule | #2A2A40 → #18182A, full capsule (radius 18) | #FFFFFF → #EEF1F8 |
+| Card | #26263B → #15151F vertical, radius 16, padding 20, the family shadow | #FFFFFF → #F3F5FB |
+| Rim (pill and card) | 1.5 DIP: #22D3EE · #38BDF8 · #2DD4BF · #34D399 · #A3E635 · #FACC15 · #FB923C, left to right | same |
+| Logo dot | 14 DIP, #22D3EE → #34D399 | same |
+| Row rule / pill hairline | #FFFFFF at 10% / 14% | #111827 at 12% / 15% |
+| Account hues | #38BDF8 · #2DD4BF · #A3E635 · #FBBF24 · #A5B4FC · #FB923C | dots as dark; label text darkened by half |
+| Levels (numbers) | #34D399 · #FBBF24 · #FB923C · #F87171 | #047857 · #92400E · #9A3412 · #B91C1C |
+| Muted text | #A5ABC3 | #5B6478 |
+
+- **Hues:** each account keeps 1 hue, given round the 6 hues in seat ID order (the order the pill labels are made
+  in), so it does not change when usage reorders the list, and both pools of a shared seat share it.
+- **Type (DIP):** title 20 bold; column headers 12 semibold caps, muted; account 16 bold; sub-line 14.7 (14 narrow);
+  weekly 19 bold; 5-hour and Score 16 bold; footer 15 muted. Pill: label 11.5 bold caps, weekly share 20 bold.
+- **Pill cells:** label over number, no meter (a 20 DIP number and a meter do not both fit the 35 DIP pill), a 1 DIP
+  hairline between cells. The pill shows the weekly share only.
 
 ## Tokens
 

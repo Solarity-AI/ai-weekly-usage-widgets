@@ -57,19 +57,75 @@ function Format-PantheonAge {
     return (Format-Age ([DateTimeOffset]::FromUnixTimeSeconds([long]$Read).UtcDateTime) $Now)
 }
 
+# The system stats (HW) widget's look: its metric hues, one per account, and its rainbow rim.
+$script:PantheonHues = @('#38BDF8', '#2DD4BF', '#A3E635', '#FBBF24', '#A5B4FC', '#FB923C')
+$script:PantheonRim = @('#22D3EE', '#38BDF8', '#2DD4BF', '#34D399', '#A3E635', '#FACC15', '#FB923C')
+
+# Each account keeps its hue while readings change: hues go round in seat ID order, like the pill labels,
+# so both pools of a shared seat share one.
+function Get-PantheonHueMap {
+    param($Rows)
+    $map = @{}; $i = 0
+    foreach ($id in @($Rows | Where-Object { $_ } | ForEach-Object { [string]$_.seatId } | Sort-Object -Unique)) {
+        $map[$id] = $script:PantheonHues[$i % $script:PantheonHues.Count]; $i++
+    }
+    return $map
+}
+
+# A hue as text: as is on the dark theme, darkened by half on the light one (HW's label tint).
+function Get-PantheonHueText {
+    param([string]$Hex, [bool]$Dark)
+    if ($Dark) { return $Hex }
+    $v = [Convert]::ToInt32($Hex.TrimStart('#'), 16)
+    return ('#{0:X2}{1:X2}{2:X2}' -f ((($v -shr 16) -band 255) -shr 1), ((($v -shr 8) -band 255) -shr 1), (($v -band 255) -shr 1))
+}
+
+function Get-PantheonFrame {
+    param([string]$Theme)
+    if ($script:PantheonFrame -and $script:PantheonFrame.name -eq $Theme) { return $script:PantheonFrame }
+    $color = { param($hex) [Windows.Media.ColorConverter]::ConvertFromString($hex) }
+    $gradient = { param($from, $to, $angle) $b = New-Object Windows.Media.LinearGradientBrush((& $color $from), (& $color $to), [double]$angle); $b.Freeze(); $b }
+    $dark = $Theme -ne 'light'
+    $rim = New-Object Windows.Media.LinearGradientBrush
+    $rim.StartPoint = '0,0'; $rim.EndPoint = '1,0'
+    for ($i = 0; $i -lt $script:PantheonRim.Count; $i++) {
+        $rim.GradientStops.Add((New-Object Windows.Media.GradientStop((& $color $script:PantheonRim[$i]), ($i / ($script:PantheonRim.Count - 1.0)))))
+    }
+    $rim.Freeze()
+    $hues = @{}
+    foreach ($hue in $script:PantheonHues) { $hues[$hue] = @{ dot = (Get-Brush $hue); text = (Get-Brush (Get-PantheonHueText $hue $dark)) } }
+    $script:PantheonFrame = @{
+        name = $Theme; rim = $rim; hues = $hues
+        card = $(if ($dark) { & $gradient '#26263B' '#15151F' 90 } else { & $gradient '#FFFFFF' '#F3F5FB' 90 })
+        pill = $(if ($dark) { & $gradient '#2A2A40' '#18182A' 90 } else { & $gradient '#FFFFFF' '#EEF1F8' 90 })
+        mark = (& $gradient '#22D3EE' '#34D399' 45)
+        rule = (Get-Brush $(if ($dark) { '#1AFFFFFF' } else { '#1F111827' }))
+        divider = (Get-Brush $(if ($dark) { '#24FFFFFF' } else { '#26111827' }))
+    }
+    return $script:PantheonFrame
+}
+
+function Set-PantheonNumber {
+    # Bold, right-aligned digits of equal width, so a column of numbers lines up.
+    param($Block, [string]$Name)
+    $Block.Name = $Name; $Block.TextAlignment = 'Right'; $Block.HorizontalAlignment = 'Right'; $Block.TextWrapping = 'NoWrap'
+    [Windows.Documents.Typography]::SetNumeralAlignment($Block, [Windows.FontNumeralAlignment]::Tabular)
+    return $Block
+}
+
 function New-PantheonPercent {
-    param($Used, $T)
+    param($Used, $T, [double]$Size = 18)
     $level = if ($null -ne $Used) { Get-LevelKey (100.0 - $Used) } else { 'gray' }
     $text = if ($null -ne $Used) { Format-UsedShare $Used } else { '—' }
-    return (New-TextBlock $text 18 $T[$level + 'ChipB'] 'SemiBold')
+    return (New-TextBlock $text $Size $T[$level + 'ChipB'] 'Bold')
 }
 
 # A seat's 0-100 score for today, colored by the dashboard's band. The pill never shows it.
 function New-PantheonScore {
-    param($Score, $T)
+    param($Score, $T, [double]$Size = 18)
     $band = if ($null -ne $Score -and $Score.band -in 'green','amber','red') { $Score.band } else { 'gray' }
     $text = if ($null -ne $Score -and $null -ne $Score.score) { [string]$Score.score } else { '—' }
-    $block = New-TextBlock $text 18 $T[$band + 'ChipB'] 'SemiBold'
+    $block = New-TextBlock $text $Size $T[$band + 'ChipB'] 'Bold'
     $tip = if ($null -eq $Score) { 'No score for today' } elseif ($null -eq $Score.score) { 'No score data today' }
         else { "Score today $($Score.score) of 100" }
     if ($Score.weakestWhy) { $tip += " · Weakest: $($Score.weakestWhy)" }
@@ -116,13 +172,44 @@ function Add-PantheonScoreDetail {
 }
 
 function New-PantheonGrid {
+    # Account (its dot, name and sub-line) takes the room; the 3 numbers sit in fixed columns on the right.
     $grid = New-Object Windows.Controls.Grid
-    foreach ($weight in @(2.6, 1.7, 0.95, 0.85, 0.95, 1.35, 1.45, 1.6, 0.2)) {
+    foreach ($width in @(-1, 140, 120, 120, 36)) {
         $col = New-Object Windows.Controls.ColumnDefinition
-        $col.Width = New-Object Windows.GridLength($weight, 'Star')
+        $col.Width = if ($width -lt 0) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength($width) }
         [void]$grid.ColumnDefinitions.Add($col)
     }
     return $grid
+}
+
+# Machine, then the pace word in its status colour, the weekly reset and the reading's age, on 1 muted line.
+function New-PantheonSubLine {
+    param($Seat, $Summary, [string]$ResetText, [string]$Read, $T, [double]$Size)
+    $line = New-TextBlock '' $Size $T.dimB
+    $line.Name = 'Detail'; $line.TextWrapping = 'NoWrap'; $line.TextTrimming = 'CharacterEllipsis'
+    $parts = New-Object System.Collections.ArrayList
+    if ($Seat.machine) { [void]$parts.Add((New-Object Windows.Documents.Run([string]$Seat.machine))) }
+    if ($Summary) {
+        $pace = New-Object Windows.Documents.Run([string]$Summary.status)
+        $pace.Foreground = $T[$Summary.level + 'ChipB']; $pace.FontWeight = 'SemiBold'
+        [void]$parts.Add($pace)
+    }
+    if ($ResetText) { [void]$parts.Add((New-Object Windows.Documents.Run(("resets $ResetText").Replace(' ', [string][char]0x00A0)))) }
+    [void]$parts.Add((New-Object Windows.Documents.Run($Read.Replace(' ', [string][char]0x00A0))))
+    for ($i = 0; $i -lt $parts.Count; $i++) {
+        if ($i) { $line.Inlines.Add((New-Object Windows.Documents.Run(' · '))) }
+        $line.Inlines.Add($parts[$i])
+    }
+    return $line
+}
+
+function New-PantheonDot {
+    param($Brush)
+    $dot = New-Object Windows.Shapes.Ellipse
+    $dot.Width = 10; $dot.Height = 10; $dot.Fill = $Brush; $dot.Name = 'Dot'
+    $dot.VerticalAlignment = 'Top'; $dot.Margin = '0,7,12,0'
+    [Windows.Controls.DockPanel]::SetDock($dot, 'Left')
+    return $dot
 }
 
 function Add-PantheonCell {
@@ -133,58 +220,60 @@ function Add-PantheonCell {
 }
 
 function Add-PantheonRow {
-    param($HostPanel, $Seat, $T, [bool]$Fresh, [bool]$Narrow, $Now, [double]$RowHeight)
-    $account = New-TextBlock $Seat.name 17 $T.fgB 'SemiBold'
-    $machine = New-TextBlock $Seat.machine 15 $T.dimB
-    $weekly = New-PantheonPercent $Seat.weekly $T
-    $session = New-PantheonPercent $Seat.fiveHour $T
-    $score = New-PantheonScore $Seat.score $T
-    $read =Format-PantheonAge $Seat.lastRead $Now
-    if (-not $Fresh -and $null -ne $Seat.weekly) { $read = "Saved · $read" }
+    param($HostPanel, $Seat, $T, [bool]$Fresh, [bool]$Narrow, $Now, [double]$RowHeight, $Hue)
+    $account = New-TextBlock $Seat.name 16 $T.fgB 'Bold'
+    $account.Name = 'Account'; $account.TextWrapping = 'NoWrap'; $account.TextTrimming = 'CharacterEllipsis'
+    $weekly = Set-PantheonNumber (New-PantheonPercent $Seat.weekly $T 19) 'Weekly'
+    $session = Set-PantheonNumber (New-PantheonPercent $Seat.fiveHour $T 16) 'Session'
+    $score = Set-PantheonNumber (New-PantheonScore $Seat.score $T 16) 'Score'
+    $read = 'read ' + (Format-PantheonAge $Seat.lastRead $Now)
+    if ($null -eq $Seat.lastRead) { $read = 'no reading yet' }
+    elseif (-not $Fresh -and $null -ne $Seat.weekly) { $read = 'saved reading from ' + (Format-PantheonAge $Seat.lastRead $Now) }
     $summary = if ($Fresh) {
         $window = New-PantheonWindow $Seat.weekly $Seat.reset 604800
         Get-PaceSummary (Get-PaceInfo $window @(Get-PantheonSamples $Seat) $Now) $Now
     }
-    $paceText = if ($summary) { $summary.status } else { '—' }
-    $paceColor = if ($summary) { $T[$summary.level + 'ChipB'] } else { $T.dimB }
-    $resetText = if ($null -ne $Seat.reset) { Format-PantheonTime $Seat.reset 'ddd HH:mm' } else { '—' }
+    $resetText = if ($null -ne $Seat.reset) { Format-PantheonTime $Seat.reset 'ddd HH:mm' }
+    $dot = New-PantheonDot $Hue.dot
+    $identity = New-Object Windows.Controls.StackPanel
+    $identity.Name = 'Identity'
+    [void]$identity.Children.Add($account)
+    $sub = New-PantheonSubLine $Seat $summary $resetText $read $T $(if ($Narrow) { 14 } else { 14.7 })
+    $sub.Margin = '0,2,0,0'
     if ($Narrow) {
-        $body = New-Object Windows.Controls.StackPanel
-        $heading = New-Object Windows.Controls.DockPanel
-        $arrow = New-TextBlock '›' 19 $T.accentTextB
-        [Windows.Controls.DockPanel]::SetDock($arrow, 'Right')
-        [void]$heading.Children.Add($arrow)
-        $identity = New-Object Windows.Controls.WrapPanel
-        $account.Margin = '0,0,8,0'; $machine.VerticalAlignment = 'Center'
-        [void]$identity.Children.Add($account); [void]$identity.Children.Add($machine)
-        [void]$heading.Children.Add($identity); [void]$body.Children.Add($heading)
+        # Too narrow for columns: the weekly share sits right of the name, the 5-hour share and score under it.
         $metrics = New-Object Windows.Controls.WrapPanel
-        $metrics.Margin = '0,2,0,1'
-        foreach ($metric in @(@('Weekly', $weekly), @('Score', $score), @('5-hour', $session))) {
-            $pair = New-Object Windows.Controls.StackPanel
-            $pair.Orientation = 'Horizontal'; $pair.Margin = '0,0,14,0'
-            $label = New-TextBlock $metric[0] 14.7 $T.dimB
-            $label.VerticalAlignment = 'Center'; $label.Margin = '0,0,5,0'
-            [void]$pair.Children.Add($label); [void]$pair.Children.Add($metric[1])
-            [void]$metrics.Children.Add($pair)
+        $metrics.Margin = '0,2,0,0'
+        foreach ($metric in @(@('5-hour', $session), @('Score', $score))) {
+            $label = New-TextBlock $metric[0] 14 $T.dimB
+            $label.VerticalAlignment = 'Center'; $label.Margin = '0,0,6,0'
+            $metric[1].FontSize = 14; $metric[1].VerticalAlignment = 'Center'; $metric[1].Margin = '0,0,16,0'
+            [void]$metrics.Children.Add($label); [void]$metrics.Children.Add($metric[1])
         }
-        [void]$body.Children.Add($metrics)
-        if ($summary) { [void]$body.Children.Add((New-TextBlock $paceText 15 $paceColor 'SemiBold')) }
-        [void]$body.Children.Add((New-TextBlock "Resets $resetText · Read $read" 14.7 $T.dimB))
+        [void]$identity.Children.Add($metrics)
+        $sub.TextWrapping = 'Wrap'
+        [void]$identity.Children.Add($sub)
+        $body = New-Object Windows.Controls.DockPanel
+        $weekly.VerticalAlignment = 'Top'; $weekly.Margin = '12,-2,0,0'
+        [Windows.Controls.DockPanel]::SetDock($weekly, 'Right')
+        [void]$body.Children.Add($weekly); [void]$body.Children.Add($dot); [void]$body.Children.Add($identity)
     } else {
+        [void]$identity.Children.Add($sub)
+        $who = New-Object Windows.Controls.DockPanel
+        $who.Margin = '0,0,24,0'
+        [void]$who.Children.Add($dot); [void]$who.Children.Add($identity)
         $body = New-PantheonGrid
-        Add-PantheonCell $body $account 0
-        Add-PantheonCell $body $machine 1
-        Add-PantheonCell $body $weekly 2
+        Add-PantheonCell $body $who 0
+        Add-PantheonCell $body $weekly 1
+        Add-PantheonCell $body $session 2
         Add-PantheonCell $body $score 3
-        Add-PantheonCell $body $session 4
-        Add-PantheonCell $body (New-TextBlock $paceText 15 $paceColor 'SemiBold') 5
-        Add-PantheonCell $body (New-TextBlock $resetText 15 $T.fgB) 6
-        Add-PantheonCell $body (New-TextBlock $read 15 $T.dimB) 7
-        Add-PantheonCell $body (New-TextBlock '›' 22 $T.dimB) 8
+        $arrow = New-TextBlock '›' 20 $T.dimB
+        $arrow.HorizontalAlignment = 'Right'
+        Add-PantheonCell $body $arrow 4
     }
     $row = New-PantheonAction $body $T
-    $row.Padding = if ($Narrow) { '8,7' } elseif ($script:CardLayout.height -ge 900) { '12,18' } else { '12,10' }
+    $row.BorderBrush = (Get-PantheonFrame $T.name).rule
+    $row.Padding = if ($Narrow) { '6,10' } else { '4,0,8,0' }
     if (-not $Narrow) { $row.MinHeight = $RowHeight }
     $row.Tag = $Seat.id
     [Windows.Automation.AutomationProperties]::SetName($row, "Open details for $($Seat.name)")
@@ -363,6 +452,13 @@ function Update-PantheonView {
         [Windows.Controls.Grid]::SetRow($ui.Divider, 3); [void]$grid.Children.Add($ui.Divider)
         [Windows.Controls.Grid]::SetRow($ui.FooterText, 4); [void]$grid.Children.Add($ui.FooterText)
     }
+    # The HW widget's frame: a dark gradient card with a thin rainbow rim, a gradient logo dot and a bold title.
+    $frame = Get-PantheonFrame $T.name
+    $ui.Card.Background = $frame.card; $ui.Card.BorderBrush = $frame.rim; $ui.Card.BorderThickness = '1.5'
+    $ui.Card.CornerRadius = '16'; $ui.Card.Padding = '20'
+    $ui.CardMark.Background = $frame.mark; $ui.CardMark.Width = 14; $ui.CardMark.Height = 14; $ui.CardMark.CornerRadius = '7'
+    $ui.CardTitle.FontWeight = 'Bold'
+    $ui.Divider.Background = $frame.rule; $ui.FooterText.FontSize = 15
     $header = $ui.PantheonHeader
     Set-PantheonScrollTheme $ui.PantheonScroll $T
     Set-PantheonScrollTheme $ui.PantheonDetailScroll $T
@@ -374,10 +470,17 @@ function Update-PantheonView {
     $ui.CardTitle.Text = 'Pantheon'
     $ui.FooterText.Text = if ($script:Refreshing) { 'Refreshing Olympus readings…' } else { 'Readings from Olympus' }
     $selected = $rows | Where-Object { $_.id -eq $script:PantheonSelected } | Select-Object -First 1
+    # Like the HW card, the overview and the seat detail fill the card edge to edge (up to 1,600 DIP), so the
+    # title, the rows and the footer line up with the rainbow rim in both views; the hairlines carry the eye across.
+    $ui.Card.Child.MaxWidth = 1600
+    # On a large screen (a 2560 px monitor) the overview is drawn 1.3x larger, so it reads like the laptop's
+    # instead of a small table in a sea of space. The seat detail and token setup keep their own sizes.
+    $script:PantheonScale = if (-not $selected -and -not $needsToken -and $script:CardLayout.width -ge 1800) { 1.3 } else { 1.0 }
+    $ui.Card.Child.LayoutTransform = if ($script:PantheonScale -ne 1.0) { New-Object Windows.Media.ScaleTransform($script:PantheonScale, $script:PantheonScale) } else { [Windows.Media.Transform]::Identity }
     $ui.Card.Width = if ($needsToken) { [Math]::Min(530, $script:CardLayout.width) } else { $script:CardLayout.width }
     $ui.Card.Height = if ($needsToken) { [double]::NaN } else { $script:CardLayout.height }
     # Keep scrolling content bounded even when the offscreen renderer measures with infinite height.
-    $ui.Card.Child.MaxHeight = [Math]::Max(0, $script:CardLayout.height - 32)
+    $ui.Card.Child.MaxHeight = [Math]::Max(0, ($script:CardLayout.height - 32) / $script:PantheonScale)
     if ($selected) {
         $back = New-PantheonAction (New-TextBlock '‹  All seats' 15 $T.accentTextB 'SemiBold') $T
         $back.Padding = '8,5'; $back.HorizontalAlignment = 'Left'
@@ -392,22 +495,16 @@ function Update-PantheonView {
         return
     }
 
-    $narrow = $script:CardLayout.width -lt 950
+    $narrow = $script:CardLayout.width -lt 760
     if ($seatIds.Count -gt 0) {
         $ui.PlanBadge.Visibility = 'Visible'; $ui.PlanText.Text = "$($seatIds.Count) seats"
         if ($rows.Count -gt $seatIds.Count) { $ui.PlanText.Text += " · $($rows.Count) limits" }
     }
-    $hero = New-Object Windows.Controls.WrapPanel
-    $hero.Orientation = 'Horizontal'
-    $figure = New-TextBlock $(if ($highest) { Format-UsedShare $highest.weekly } else { '—' }) 48 $(if ($highest) { $T[(Get-LevelKey (100.0 - $highest.weekly)) + 'ChipB'] } else { $T.dimB }) 'SemiBold'
-    $figure.Margin = '0,0,14,0'; [void]$hero.Children.Add($figure)
-    $caption = New-Object Windows.Controls.StackPanel
-    $caption.VerticalAlignment = 'Center'
-    $title = if ($highest) { $highest.name } elseif ($null -eq $Data -and -not $script:CollectorFailure) { 'Reading seats…' } else { 'No current readings' }
-    [void]$caption.Children.Add((New-TextBlock $title 19 $T.fgB 'SemiBold'))
-    if ($highest) { [void]$caption.Children.Add((New-TextBlock 'Highest weekly usage' 15 $T.dimB)) }
-    [void]$hero.Children.Add($caption)
-    [void]$header.Children.Add($hero)
+    # The rows lead (highest weekly usage first); the header only says when there is nothing current to show.
+    if (-not $highest) {
+        $state = if ($null -eq $Data -and -not $script:CollectorFailure) { 'Reading seats…' } else { 'No current readings' }
+        [void]$header.Children.Add((New-TextBlock $state 16 $T.fgB 'Bold'))
+    }
     if ($script:CollectorFailure -or $Data.message) {
         $problem = New-TextBlock $(if ($script:CollectorFailure) { $script:CollectorFailure } else { $Data.message }) 15 $T.amberChipB
         if (-not $script:CollectorFailure -and $Data.status -eq 'unauthorized') {
@@ -442,20 +539,26 @@ function Update-PantheonView {
     $ui.PantheonScroll.Content = $list
     if (-not $narrow) {
         $columns = New-PantheonGrid
-        $columns.Margin = '12,0,12,4'
-        $names = 'Account','Machine / seat','Weekly %','Score','5-hour %','Pace','Weekly reset','Last read'
-        for ($i=0; $i -lt $names.Count; $i++) { Add-PantheonCell $columns (New-TextBlock $names[$i] 14.7 $T.accentTextB 'SemiBold') $i }
+        $columns.Margin = '4,0,8,6'
+        $names = 'ACCOUNT','WEEKLY','5-HOUR','SCORE'
+        for ($i=0; $i -lt $names.Count; $i++) {
+            $label = New-TextBlock $names[$i] 12 $T.dimB 'SemiBold'
+            if ($i -eq 0) { $label.Margin = '22,0,0,0' } else { $label.HorizontalAlignment = 'Right' }
+            Add-PantheonCell $columns $label $i
+        }
         [void]$list.Children.Add($columns)
     }
     $line = New-Object Windows.Controls.Border
-    $line.Height = 1; $line.Background = $T.lineB; [void]$list.Children.Add($line)
-    # When there is room, distribute the table down the screen. Keep short lists compact.
-    $rowHeight = [Math]::Max(44, [Math]::Min(82, [Math]::Floor(($script:CardLayout.height - 230) / [Math]::Max(1, $rows.Count))))
+    $line.Height = 1; $line.Background = $frame.rule; [void]$list.Children.Add($line)
+    $hues = Get-PantheonHueMap $rows
+    # Rows are at least 60 DIP and share the card's spare height (up to 92 DIP), so the list fills the screen.
+    $rowHeight = [Math]::Max(60, [Math]::Min(92, [Math]::Floor(($script:CardLayout.height / $script:PantheonScale - 180) / [Math]::Max(1, $rows.Count))))
     # A row may expire between collector polls. Fresh rows always precede unknowns.
     foreach ($seat in @($fresh) + @($rows | Where-Object { -not $freshIds.ContainsKey($_.id) })) {
-        Add-PantheonRow $list $seat $T ($freshIds.ContainsKey($seat.id)) $narrow $Now $rowHeight
+        $hue = $frame.hues[$hues[[string]$seat.seatId]]
+        Add-PantheonRow $list $seat $T ($freshIds.ContainsKey($seat.id)) $narrow $Now $rowHeight $hue
     }
-    $ui.FooterText.Text = 'Olympus · Select a seat for limits and usage history'
+    $ui.FooterText.Text = 'Readings from Olympus · select a seat for its limits and usage history'
 }
 
 # Draw the same controls as the visible widget. Width and height are the primary work area in DIP.
@@ -611,6 +714,7 @@ function Get-PantheonPillMetrics {
     param($Rows, $Now)
     $nowUnix = ConvertTo-Unix $Now
     $labels = @{}
+    $hues = Get-PantheonHueMap $Rows
     # Assign abbreviations in seat ID order so they stay with the same account as readings change.
     $metrics = foreach ($group in @($Rows | Group-Object { $_.seatId } | Sort-Object Name)) {
         $account = ($group.Group[0].name -replace ' · (Gemini|Claude and GPT)$', '').Trim()
@@ -637,7 +741,7 @@ function Get-PantheonPillMetrics {
             $description += ", last read $age"
             $value += '*'
         }
-        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; value=$value; weekly=$used; level=$level; description=$description}
+        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; hue=$hues[[string]$group.Name]; value=$value; weekly=$used; level=$level; description=$description}
     }
     $metrics | Sort-Object @{Expression={$_.weekly};Descending=$true}, name, seatId
 }
@@ -659,31 +763,33 @@ function Update-PantheonPillVisual {
     $Ui.Pill.ToolTip = $State.a11y
     [Windows.Automation.AutomationProperties]::SetName($Ui.Pill, $State.a11y)
     $Ui.PillContent.Children.Clear()
-    $Ui.Pill.CornerRadius = 18; $Ui.Pill.Padding = '7,0'
+    # The HW pill: a gradient capsule with a 1.5 DIP rainbow rim and hairlines between the cells.
+    $frame = Get-PantheonFrame $theme.name
+    $Ui.Pill.Background = $frame.pill; $Ui.Pill.BorderBrush = $frame.rim; $Ui.Pill.BorderThickness = '1.5'
+    $Ui.Pill.CornerRadius = 18; $Ui.Pill.Padding = '8,0'
     if (-not $State.metrics.Count) {
         $message = New-TextBlock $State.a11y 13 $theme.pillFgB 'SemiBold'
         [void]$Ui.PillContent.Children.Add($message)
     }
     foreach ($metric in $State.metrics) {
-        # Match the system stats pill's two-line cells, thin meters and quiet vertical separators.
+        # Each cell: the account's label in its own hue over the weekly share in its level colour, which leads.
         $cell = New-Object Windows.Controls.Border
-        $cell.MinWidth = if ($script:Settings.compact) { 36 } else { 42 }
+        $cell.MinWidth = if ($script:Settings.compact) { 40 } else { 48 }
         if ($Ui.PillContent.Children.Count) {
-            $cell.BorderBrush = $theme.pillTrackB; $cell.BorderThickness = '1,0,0,0'
+            $cell.BorderBrush = $frame.divider; $cell.BorderThickness = '1,0,0,0'
         }
         $stack = New-Object Windows.Controls.StackPanel
-        $stack.Margin = '2,0'; $stack.VerticalAlignment = 'Center'
-        $label = New-TextBlock $metric.label 12 $theme.pillFgB 'SemiBold'
-        $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = 14
-        $value = New-TextBlock $metric.value 14 $theme[$metric.level + 'ChipB'] 'SemiBold'
-        $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = 16
+        $stack.Margin = '6,0'; $stack.VerticalAlignment = 'Center'
+        $hue = $frame.hues[$metric.hue]
+        $label = New-TextBlock $metric.label 12 $(if ($hue) { $hue.text } else { $theme.pillFgB }) 'Bold'
+        $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = 12
+        $value = New-TextBlock $metric.value 20 $theme[$metric.level + 'ChipB'] 'Bold'
+        $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = 20
+        [Windows.Documents.Typography]::SetNumeralAlignment($value, [Windows.FontNumeralAlignment]::Tabular)
         foreach ($text in $label,$value) {
             $text.FontFamily = 'Segoe UI Variable Text, Segoe UI'; $text.TextAlignment = 'Center'; $text.TextWrapping = 'NoWrap'
             [void]$stack.Children.Add($text)
         }
-        $meter = New-Bar ([double]$metric.weekly / 100.0) $theme[$metric.level + 'GradB'] $theme.pillTrackB 2
-        $meter.Width = if ($script:Settings.compact) { 22 } else { 26 }
-        [void]$stack.Children.Add($meter)
         $fit = New-Object Windows.Controls.Viewbox
         $fit.StretchDirection = 'DownOnly'; $fit.Child = $stack; $cell.Child = $fit
         [void]$Ui.PillContent.Children.Add($cell)
