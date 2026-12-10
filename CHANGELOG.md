@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.18.0 (2026-12-10)
+
 **Changed (Windows):** the taskbar pill shows each seat's full name ("HYPERION", "ATLAS") instead of a 2-letter abbreviation.
 
 **Changed (Windows):** the taskbar pill is the System Stats pill's size: 34 DIP tall (was 35), an 8.6 DIP name over a 13 DIP percentage (were 11.5 and 18) and a 2.6 DIP bar (was 3), in cells 44 DIP wide that grow only to fit a longer name.
