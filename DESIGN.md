@@ -38,14 +38,15 @@ taskbar, a card that opens on a click (never on hover) and closes on the next cl
 
 Pantheon’s Windows overview and seat detail fill the monitor’s work area above the taskbar. The overview is a list of
 seats, highest weekly usage first, with 4 columns: Account, Weekly, 5-hour and Score. The account column fits its
-longest name or sub-line plus 48 screen pixels; Weekly, 5-hour and Score follow in 3 equal columns, and the arrow sits
-right after Score (`Get-PantheonColumns`). Each number column's values form 1 right-aligned block (tabular digits line
-up by place), centred in its column, with its header ending on the same right edge. The number columns are as wide as
-they can be while no gap between the content of 2 adjacent columns passes 128 screen pixels (`$script:PantheonGapPx`;
-the owner's cap is 160), so no dead band opens between the name and the numbers; the block is centred in the card, and
-the title row and footer share its edges. From a 760 DIP card the overview grows with the screen until its rows (about
-54 DIP each) fill the card's height, from 1× up to 2.4× (`Get-PantheonScale`), while the columns take at most 80% of
-the card's width: about 1.3× on a 1536 × 960 laptop and 2.2× on a 2560 × 1440 monitor. Each row is at least 52 DIP; the
+longest name or sub-line plus 48 screen pixels; Weekly, 5-hour and Score share the rest of the card's width in 3 equal
+columns, and the arrow sits right after Score (`Get-PantheonColumns`). The columns abut (no gap between 2 adjacent
+columns) and the list fills the card from edge to edge, so no outer margin passes 48 screen pixels (about 22 on both
+sides: the card's padding and hairline) and no empty band sits beside the list on a wide monitor. Each number column's
+values form 1 right-aligned block (tabular digits line up by place), centred in its column, with its header ending on
+the same right edge, so the 3 blocks are spread evenly. The title row and footer share the list's edges. From a 760 DIP
+card the overview grows with the screen until its rows (about 54 DIP each) fill the card's height, from 1× up to 2.4×
+(`Get-PantheonScale`), lowered only when the columns' content would not fit the width: about 1.3× on a 1536 × 960
+laptop and 2× on a 2560 × 1440 monitor. Each row is at least 52 DIP; the
 rows share the list’s height (up to 92 DIP each). Every row, the last one too, ends in the same 1 DIP rule that runs
 straight to both ends (square row corners, so the rule does not bend or thin at its ends), and the footer sits right
 under the last rule with no second hairline and no empty band. A row holds a 10 DIP dot in the account’s hue, the
@@ -58,15 +59,20 @@ score go on a line under it.
 
 - **Level colours (#457):** every share is in the level ramp: green up to 50% used, amber above 50%, orange above 75%
   and red only at 100%, when the limit is reached (`Get-PantheonLevel`, `Get-PantheonLevelBrush`); a 0% share and no
-  reading are muted. The score follows its bands: green from 80, amber from 50, neutral text below, never red
-  (`Get-PantheonScoreLevel`). The pace word is amber for "Too fast" and "Cutting close", red only for "Limit reached",
-  and muted otherwise, at the sub-line's regular weight (`Get-PantheonPaceBrush`). The same ramp colours the pill, the
-  overview and the seat detail.
+  reading are muted. Red means 1 thing only, a reached limit: no other value, hue or rim stop is red. The score follows
+  its bands: green from 80, amber from 50, neutral text below, never red (`Get-PantheonScoreLevel`). The pace word is
+  amber for "Too fast" and "Cutting close", red only for "Limit reached", and muted otherwise, at the sub-line's regular
+  weight (`Get-PantheonPaceBrush`, `Test-PantheonPaceRisk`). The same ramp colours the pill, the overview and the seat
+  detail.
 
 The taskbar pill shows each account’s weekly percentage, in descending weekly usage order, with ties by account name and
-unknowns last; over each number, its label in bold caps in the account’s hue (the same hue as its dot in the overview),
-as on the HW pill. The numbers follow the level colours above. It uses the higher of the 2 Antigravity pools to represent
-that account. Token setup uses a narrower card sized to its instructions.
+unknowns last; over each number, its label in bold caps in the account’s hue, the same hue as its dot in the overview (on the
+light theme the label is that hue darkened by half, as on the HW pill), so a dot always matches its label. The numbers follow the level colours above, plus 1 pace
+cue: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share at least in amber, even
+while the ramp would say green, so pace risk shows without opening the card; a share already amber or orange keeps its
+colour, old readings (`*`) never get the cue, and red stays for 100% only. The overview and the pill read the pace from 1
+helper (`Get-PantheonPace`), so they never disagree. It uses the higher of the 2 Antigravity pools to represent that
+account. Token setup uses a narrower card sized to its instructions.
 
 ### Pantheon (Windows): the system stats widget’s look
 
@@ -81,11 +87,11 @@ widgets keep the frame above.
 | Rim (pill and card) | 1.5 DIP, left to right #22D3EE · #38BDF8 · #2DD4BF · #34D399 · #A3E635 · #FACC15 · #FB923C | same |
 | Logo dot | 14 DIP, #22D3EE → #34D399 | same |
 | Row rule / pill hairline | #FFFFFF at 10% / 30% | #111827 at 12% / 25% |
-| Account hues (dots, pill labels) | #38BDF8 · #2DD4BF · #A3E635 · #A5B4FC · #A78BFA · #22D3EE · #FBBF24 · #FB923C | dots the same; labels darkened by half |
+| Account hues (dots, pill labels) | #38BDF8 · #2DD4BF · #A3E635 · #A5B4FC · #A78BFA · #22D3EE · #FBBF24 · #FB923C | dots the same; labels the same hue darkened by half |
 | Neutral text (names, title, a score below 50) | #F8FAFC | #111827 |
 | Green (share up to 50%, score 80+) | #34D399 | #047857 |
 | Amber (share above 50%, score 50–79, pace word) | #FBBF24 | #8A5A00 |
-| Orange (share above 75%) | #FB923C | #C2410C |
+| Orange (share above 75%) | #FB923C | #B34D00 (hue 26°, so it never reads as the red) |
 | Red (a reached limit only) | #F87171 | #B91C1C |
 | Muted text (sub-line, column headers, chip, arrows, footer, 0% and dashes) | #A5ABC3 | #5B6478 |
 

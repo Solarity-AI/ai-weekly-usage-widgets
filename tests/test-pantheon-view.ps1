@@ -139,8 +139,8 @@ foreach ($width in 360, 1536, 2560) {
                 $script:UI.Card.BorderBrush -is [Windows.Media.LinearGradientBrush] -and $script:UI.Card.BorderThickness.Left -eq 1.5 -and
                 $rimStops[0] -eq '22D3EE' -and $rimStops[-1] -eq 'FB923C' -and $rimStops.Count -ge 5 -and
                 $script:UI.Card.CornerRadius.TopLeft -eq 16) ($rimStops -join ',')
-            # Third design pass (#454): the account column fits its content plus 48 DIP, the 3 number columns are
-            # equal, the arrow sits right after Score, and the block is centred in the card with the title and footer.
+            # Fourth design pass (#464): the account column fits its content plus 48 px, the 3 number columns are
+            # equal and share the rest of the width, the arrow sits right after Score, and the list fills the card.
             $grid = $list.Children[0]
             $defs = @($grid.ColumnDefinitions | ForEach-Object { $_.ActualWidth })
             $identityWidths = @($buttons | ForEach-Object {
@@ -152,12 +152,15 @@ foreach ($width in 360, 1536, 2560) {
             Check "the number columns are equal and the arrow sits right after Score at $width px" (
                 [Math]::Abs($defs[1] - $defs[2]) -lt 0.5 -and [Math]::Abs($defs[2] - $defs[3]) -lt 0.5 -and $defs[4] -le 24 -and
                 [Math]::Abs(($defs | Measure-Object -Sum).Sum - $grid.ActualWidth) -lt 1) ($defs -join ',')
-            $cardChild = $script:UI.Card.Child
-            $left = $cardChild.TranslatePoint([Windows.Point]::new(0, 0), $script:UI.Card).X
-            $right = $script:UI.Card.ActualWidth - $left - $cardChild.ActualWidth * $script:PantheonScale
-            Check "the overview is centred in the card at $width px" ([Math]::Abs($left - $right) -le 2) "$left / $right"
-            # The widest gap between the content of adjacent columns, in screen pixels: from the account column's longest
-            # text to the weekly column's widest cell, then between the number columns' widest cells, then to the arrow.
+            # The rows' rules run from edge to edge of the card: no outer margin passes 48 screen pixels (the card's
+            # 20 DIP padding and hairline included) and the 2 sides match.
+            $ruleLeft = $buttons[0].TranslatePoint([Windows.Point]::new(0, 0), $script:UI.Card).X * $layout.zoom
+            $ruleRight = ($script:UI.Card.ActualWidth - $buttons[0].TranslatePoint([Windows.Point]::new($buttons[0].ActualWidth, 0), $script:UI.Card).X) * $layout.zoom
+            Check "the overview fills the card's width, no outer margin over 48 px, at $width px" (
+                $ruleLeft -le 48 -and $ruleRight -le 48 -and [Math]::Abs($ruleLeft - $ruleRight) -le 2) "$([Math]::Round($ruleLeft)) / $([Math]::Round($ruleRight)) px"
+            $rowWidth = $buttons[0].Content.ActualWidth
+            Check "the columns abut and fill the row, no gap between adjacent columns, at $width px" (
+                [Math]::Abs(($defs | Measure-Object -Sum).Sum - $rowWidth) -lt 4) "$(($defs | Measure-Object -Sum).Sum) of $rowWidth"
             $toScreen = $layout.zoom * $script:PantheonScale
             $extent = { param([string]$Name)
                 $boxes = @($buttons | ForEach-Object { $e = & $cell $_.Content $Name
@@ -168,8 +171,12 @@ foreach ($width in 360, 1536, 2560) {
             $spans = @((& $extent 'Weekly'), (& $extent 'Session'), (& $extent 'Score'), (& $extent 'Arrow'))
             $gaps = @(($spans[0][0] - $accountEnd), ($spans[1][0] - $spans[0][1]), ($spans[2][0] - $spans[1][1]), ($spans[3][0] - $spans[2][1])) |
                 ForEach-Object { [Math]::Round($_ * $toScreen) }
-            Check "no gap between adjacent columns passes 160 px at $width px" (
-                @($gaps | Where-Object { $_ -gt 160 -or $_ -lt 8 }).Count -eq 0) ($gaps -join ', ')
+            # The number blocks are spread evenly: their centres sit 1 column width apart, and no content touches.
+            $centres = @($spans[0..2] | ForEach-Object { ($_[0] + $_[1]) / 2 })
+            Check "the number columns spread evenly over the width, no content touching, at $width px" (
+                @($gaps | Where-Object { $_ -lt 8 }).Count -eq 0 -and
+                [Math]::Abs(($centres[1] - $centres[0]) - $defs[1]) -le 4 -and
+                [Math]::Abs(($centres[2] - $centres[1]) - $defs[1]) -le 4) ('content gaps ' + ($gaps -join ', ') + ' px')
             $clipped = @($buttons | Where-Object {
                 $detail = & $cell $_.Content 'Detail'
                 $detail.Measure([Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
@@ -250,8 +257,11 @@ $script:PantheonFrame = $null
 $lightFrame = Get-PantheonFrame 'light'
 $lightTheme = @{ name = 'light' }
 Check 'the light theme keeps the ramp in its deeper shades: green, amber, orange, red at 100%' (
-    (@(20, 60, 87, 100) | ForEach-Object { [string](Get-PantheonLevelBrush (Get-PantheonLevel $_) $lightTheme) }) -join ' ' -eq '#FF047857 #FF8A5A00 #FFC2410C #FFB91C1C' -and
+    (@(20, 60, 87, 100) | ForEach-Object { [string](Get-PantheonLevelBrush (Get-PantheonLevel $_) $lightTheme) }) -join ' ' -eq '#FF047857 #FF8A5A00 #FFB34D00 #FFB91C1C' -and
     (Get-PantheonLevelBrush 'orange' $lightTheme) -eq $lightFrame.orange) ''
+# Red means a reached limit only: the orange of a nearly full share keeps clear of red's hue in both themes.
+$nearRed = foreach ($name in 'dark', 'light') { $script:PantheonFrame = $null; $c = & $hueOf ([string](Get-PantheonFrame $name).orange); if ($c.hue -lt 22 -or $c.hue -gt 34) { "$name $([Math]::Round($c.hue))" } }
+Check 'the orange step stays orange (22-34 degrees), never red-looking, in both themes' (@($nearRed).Count -eq 0) (@($nearRed) -join ', ')
 $contrast = foreach ($pair in @(@('dark', '#26263B', '#15151F', '#2A2A40', '#18182A'), @('light', '#FFFFFF', '#F3F5FB', '#FFFFFF', '#EEF1F8'))) {
     $script:PantheonFrame = $null
     $f = Get-PantheonFrame $pair[0]
@@ -263,6 +273,15 @@ $contrast = foreach ($pair in @(@('dark', '#26263B', '#15151F', '#2A2A40', '#181
         foreach ($bg in $pair[3..4]) { [pscustomobject]@{ name = "$($pair[0]) label $hue on $bg"; ratio = (Get-ContrastRatio ('#' + ([string]$f.hues[$hue].text).Substring(3)) $bg) } }
     }
 }
+$mismatch = foreach ($name in 'dark', 'light') {
+    $script:PantheonFrame = $null
+    $f = Get-PantheonFrame $name
+    foreach ($hue in $script:PantheonHues) {
+        $d = & $hueOf ([string]$f.hues[$hue].dot); $l = & $hueOf ([string]$f.hues[$hue].text)
+        if ([Math]::Abs($d.hue - $l.hue) -gt 3 -or [Math]::Abs($d.sat - $l.sat) -gt 0.05) { "$name $hue" }
+    }
+}
+Check 'each seat dot has the same hue as its pill label (the light label only darker), in both themes' (@($mismatch).Count -eq 0) (@($mismatch) -join ', ')
 $script:PantheonFrame = $null
 Check 'muted, neutral, ramp and pill label text reach WCAG AA on the card and the pill in both themes' (
     @($contrast | Where-Object { $_.ratio -lt 4.5 }).Count -eq 0) ((@($contrast | Where-Object { $_.ratio -lt 4.5 }) | ForEach-Object { "$($_.name) $([Math]::Round($_.ratio, 2))" }) -join ', ')
