@@ -207,7 +207,7 @@ try {
     Check 'snapshot overview fills the primary work area and pill stays taskbar sized' (
         [Math]::Abs($overview.Width - $area.Width * $dpi) -le 1 -and
         [Math]::Abs($overview.Height - $area.Height * $dpi) -le 1 -and
-        [Math]::Abs($fullPill.Height - 35 * $dpi) -le 1) "$overview, $fullPill"
+        [Math]::Abs($fullPill.Height - 34 * $dpi) -le 1) "$overview, $fullPill"
     # Changing the registry changes the rendered pill even when writing to the same folder.
     $oneAccount = @{accounts=@($registry.accounts[0])}
     Write-PantheonCache (Join-Path $Root 'accounts.json') $oneAccount

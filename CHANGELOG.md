@@ -4,6 +4,10 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Changed (Windows):** the taskbar pill shows each seat's full name ("HYPERION", "ATLAS") instead of a 2-letter abbreviation.
+
+**Changed (Windows):** the taskbar pill is the System Stats pill's size: 34 DIP tall (was 35), an 8.6 DIP name over a 13 DIP percentage (were 11.5 and 18) and a 2.6 DIP bar (was 3), in cells 44 DIP wide that grow only to fit a longer name.
+
 **Fixed (Windows):** Pantheon clears a weekly percentage after 7 days even when Olympus omits the reset time. The last reading time stays visible.
 
 **Fixed (Windows):** on a 110 % display scale the pill's label, number and bar no longer overflow its rim.

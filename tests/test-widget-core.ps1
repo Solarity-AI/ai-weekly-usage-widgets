@@ -68,8 +68,8 @@ $sf = Join-Path $Root 'settings.json'
 Write-AtomicText $sf '{"x":1}'; Write-AtomicText $sf '{"x":2}'; Write-AtomicText $sf '{"x":3}'
 Check 'Write-AtomicText: 3rd save persisted, no .tmp' (([IO.File]::ReadAllText($sf)) -eq '{"x":3}' -and @(Get-ChildItem $Root -Filter 'settings.json.*.tmp').Count -eq 0) ([IO.File]::ReadAllText($sf))
 Check 'Pill fits 40px taskbar @125% (<=38px)' ((Get-PillFitHeight 40 1.25) * 1.25 -le 38 -and (Get-PillFitHeight 40 1.25) -ge 24) (Get-PillFitHeight 40 1.25)
-Check 'Pill stays 35 DIP on 48px taskbar @100%' ((Get-PillFitHeight 48 1.0) -eq 35) ''
-Check 'Pill stays 35 DIP on 60px taskbar @125%' ((Get-PillFitHeight 60 1.25) -eq 35) ''
+Check 'Pill stays 34 DIP (the System Stats pill) on 48px taskbar @100%' ((Get-PillFitHeight 48 1.0) -eq 34) ''
+Check 'Pill stays 34 DIP on 60px taskbar @125%' ((Get-PillFitHeight 60 1.25) -eq 34) ''
 # install.ps1 reads install-last.log while the task's transcript still holds it open for writing
 $iAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $Dir 'install.ps1'), [ref]$null, [ref]$null)
 $iAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Read-SharedText' }, $true) | ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
@@ -673,8 +673,8 @@ foreach ($n in 'pill-dark-sample-100.png', 'pill-light-sample-200.png', 'card-da
     $pth = Join-Path $rdOut $n
     if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $rdDims[$n] = @($im.Width, $im.Height) } finally { $im.Dispose() } }
 }
-$okDims = $rdDims.Count -eq 4 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-sample-200.png'][1] -eq 96 -and $rdDims['card-light-sample-100.png'][0] - 40 -eq 1536 -and $rdDims['card-light-sample-100.png'][1] - 40 -eq 872 -and $rdDims['card-dark-details-125.png'][0] -in 1969, 1970, 1971
-Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1536 x 872 DIP at 100% (the whole 1536x872 work area; the PNG adds 28 shadow + 12 wallpaper) and 1970 px at 125%' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
+$okDims = $rdDims.Count -eq 4 -and $rdDims['pill-dark-sample-100.png'][1] -in 47, 48 -and $rdDims['pill-light-sample-200.png'][1] -in 94, 95 -and $rdDims['card-light-sample-100.png'][0] - 40 -eq 1536 -and $rdDims['card-light-sample-100.png'][1] - 40 -eq 872 -and $rdDims['card-dark-details-125.png'][0] -in 1969, 1970, 1971
+Check '--render: pill strip (the 34 DIP pill and 6.5 DIP above and below) 47-48 px tall at 100% and 94-95 at 200%, card 1536 x 872 DIP at 100% (the whole 1536x872 work area; the PNG adds 28 shadow + 12 wallpaper) and 1970 px at 125%' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
 $rdSizes = $(if (Test-Path (Join-Path $rdOut 'card-sizes.txt')) { @(Get-Content (Join-Path $rdOut 'card-sizes.txt')) } else { @() })
 $rdData = @($rdSizes | Where-Object { $_ -notmatch '^card-\w+-signin:' })
 Check '--render: card-sizes.txt lists 8 cards; the 6 with readings are exactly 1536 x 872 DIP (short and long content alike); none clipped' ($rdSizes.Count -eq 8 -and $rdData.Count -eq 6 -and @($rdData | Where-Object { $_ -match ': 1536 x 872 DIP,' }).Count -eq 6 -and @($rdSizes | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) ($rdSizes -join '; ')

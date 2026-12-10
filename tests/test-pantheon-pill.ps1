@@ -20,7 +20,7 @@
         Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
         $metrics = $script:PillState.metrics
         $labels = $metrics.label -join ' '
-        Check "weekly usage descends, name breaks ties, unknowns come last, compact=$compact" ($labels -eq 'HY AR ATM OR AT ELM OLD') $labels
+        Check "weekly usage descends, name breaks ties, unknowns come last, compact=$compact" ($labels -eq 'HYPERION ARTEMIS ATMOS ORION ATLAS ELM OLD') $labels
         $text = $metrics.value -join ' '
         Check "weekly-only pill uses the higher pool, keeps zero, marks old data, compact=$compact" ($text -eq '93% 84% 84% 58%* 0% — —') $text
         $colors = $metrics.level -join ' '
@@ -41,9 +41,10 @@
         $pv.Win.Content.UpdateLayout()
         $badBars = @(for ($i = 0; $i -lt $cells.Count; $i++) {
             $m = $metrics[$i]; $bar = & $part $cells[$i] 'Bar'; $fill = & $part $cells[$i] 'Fill'; $value = & $part $cells[$i] 'Value'
-            $inner = $cells[$i].ActualWidth - $cells[$i].Padding.Left - $cells[$i].Padding.Right
+            # HW's bar: 2.6 DIP tall, inset 8 DIP from each side of its cell.
+            $inner = $cells[$i].ActualWidth - 2 * $script:PantheonPillType.barInset
             $why = @()
-            if ($bar.Height -lt 3 -or [Math]::Abs($bar.ActualWidth - $inner) -gt 0.5) { $why += "width $($bar.ActualWidth) of $inner, height $($bar.Height)" }
+            if ($bar.Height -ne 2.6 -or [Math]::Abs($bar.ActualWidth - $inner) -gt 0.5) { $why += "width $($bar.ActualWidth) of $inner, height $($bar.Height)" }
             if ((& $part $cells[$i] 'Track').CornerRadius.TopLeft -ne $bar.Height / 2) { $why += 'square ends' }
             if ($null -eq $m.weekly) { if ($fill) { $why += 'fill without a reading' } }
             else {
@@ -56,12 +57,17 @@
             if ($why) { "$($m.label): $($why -join '; ')" } })
         Check "each pill bar spans its cell, fills to the weekly share in the number's colour, muted when old, empty with no reading, compact=$compact" (
             $badBars.Count -eq 0 -and @($metrics | Where-Object stale).Count -eq 1 -and @($metrics | Where-Object { $null -eq $_.weekly }).Count -eq 2) ($badBars -join ' | ')
-        $pillInner = 35 - 2 * $pv.UI.Pill.BorderThickness.Top
+        $pillInner = 34 - 2 * $pv.UI.Pill.BorderThickness.Top
         $tall = @($cells | Where-Object { $_.Child.DesiredSize.Height -gt $pillInner })
         Check "label, number and bar fit inside the pill's rim, compact=$compact" ($tall.Count -eq 0) (@($cells | ForEach-Object { $_.Child.DesiredSize.Height }) -join ',')
-        Check "a 1 DIP inset hairline sits between cells and the side padding is even, compact=$compact" (
-            $hairlines.Count -eq $cells.Count - 1 -and @($hairlines | Where-Object { $_.Width -ne 1 -or $_.Height -ge 35 }).Count -eq 0 -and
-            @($cells | Where-Object { $_.Padding.Left -ne $_.Padding.Right -or $_.Padding.Left -lt 8 }).Count -eq 0) "$($hairlines.Count) hairlines"
+        # HW's hairline (9.5 to 24.5 DIP of its 34) and cells: at least 44 DIP (38 compact), even side padding, and a
+        # full name widens only its own cell, never cut.
+        $minCell = if ($compact) { 38 } else { 44 }
+        $cut = @($cells | Where-Object { ($_.ActualWidth - $_.Padding.Left - $_.Padding.Right) -lt (& $part $_ 'Label').DesiredSize.Width - 0.5 })
+        Check "a 1 DIP hairline 15 DIP tall sits between cells, HW-wide cells with even padding hold each full name, compact=$compact" (
+            $hairlines.Count -eq $cells.Count - 1 -and @($hairlines | Where-Object { $_.Width -ne 1 -or $_.Height -ne 15 }).Count -eq 0 -and
+            @($cells | Where-Object { $_.Padding.Left -ne $_.Padding.Right -or $_.Padding.Left -lt 4 -or $_.ActualWidth -lt $minCell }).Count -eq 0 -and
+            $cut.Count -eq 0 -and $cells[0].ActualWidth -gt $cells[-1].ActualWidth) "$($hairlines.Count) hairlines, widths $(@($cells | ForEach-Object { [Math]::Round($_.ActualWidth, 1) }) -join ',')"
         $scoredRows = @($rows | ForEach-Object { $copy = @{} + $_; $copy.score = [pscustomobject]@{score=12; band='red'; parts=@()}; $copy })
         Set-PantheonPillState @{} $scoredRows $theme @{status='ok'; scoresStatus='ok'} $time.UtcDateTime
         $scoredMetrics = $script:PillState.metrics
@@ -69,7 +75,7 @@
         Check "the pill stays weekly-only when scores arrive, compact=$compact" (
             ($scoredMetrics.value -join ' ') -eq $text -and ($scoredMetrics.level -join ' ') -eq $colors -and
             ($scoredMetrics.label -join ' ') -eq $labels -and $scoredDesc -eq $desc) ($scoredMetrics.value -join ' ')
-        $pv.UI.Pill.Measure([Windows.Size]::new([double]::PositiveInfinity,35))
+        $pv.UI.Pill.Measure([Windows.Size]::new([double]::PositiveInfinity,34))
         Check "pill expands to its measured cells, compact=$compact" ($pv.UI.Pill.DesiredSize.Width -ge $cells.Count * 36) $pv.UI.Pill.DesiredSize.Width
         Set-PantheonPillState @{} @() $theme @{status='no_token'} $time.UtcDateTime
         Check "token setup replaces the previous account cells, compact=$compact" (
@@ -108,7 +114,12 @@
     Check 'each account label has an HW hue' (@($refreshed | Where-Object { $_.hue -notin $script:PantheonHues }).Count -eq 0) ($refreshed.hue -join ' ')
     ($rows | Where-Object { $_.seatId -eq 'atlas' }).weekly = 97
     $changed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
-    Check 'updated usage moves the account while preserving its abbreviation' (($changed.label -join ' ') -eq 'AT HY AR ATM OR ELM OLD') ($changed.label -join ' ')
+    Check 'updated usage moves the account while keeping its full-name label' (($changed.label -join ' ') -eq 'ATLAS HYPERION ARTEMIS ATMOS ORION ELM OLD') ($changed.label -join ' ')
+    # A name the registry repeats is numbered in seat ID order; a seat without a name falls back to its seat ID.
+    $twins = @(@{seatId='b'; name='Vega'; weekly=10; lastRead=$epoch}, @{seatId='a'; name='Vega'; weekly=20; lastRead=$epoch},
+        @{seatId='c-seat'; name=''; weekly=5; lastRead=$epoch})
+    $twinLabels = @(Get-PantheonPillMetrics $twins $time.UtcDateTime).label -join ','
+    Check 'a repeated seat name is numbered, a nameless seat shows its seat ID' ($twinLabels -eq 'VEGA,VEGA 2,C-SEAT') $twinLabels
     Check 'updated usage keeps each account''s hue' (@($changed | Where-Object { $hueOf[$_.label] -ne $_.hue }).Count -eq 0) ($changed.hue -join ' ')
     $pv = New-PillVisual; $script:Pills = @($pv); $script:Settings = @{compact=$false}
     Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
@@ -116,15 +127,14 @@
     $label = [Windows.LogicalTreeHelper]::FindLogicalNode($firstCell, 'Label')
     $share = [Windows.LogicalTreeHelper]::FindLogicalNode($firstCell, 'Value')
     $bar = [Windows.LogicalTreeHelper]::FindLogicalNode($firstCell, 'Bar')
-    # HW redesign (#457): a bold caps label in the account's hue over a bold share in its level colour; with the bar
-    # (#505) the label line is at least 10.5 DIP and the number line at least 17 DIP, and the 3 lines fit the 32 DIP
-    # inside the pill's 1.5 DIP rim, centred.
+    # HW's type (system-stats-widget Render.cs): a bold 8.6 DIP caps label in the account's hue over a bold 13 DIP
+    # share in its level colour, over the bar; the 3 lines fit the 31 DIP inside the 34 DIP pill's 1.5 DIP rim, centred.
     $frame = Get-PantheonFrame $theme.name
-    Check 'pill cells lead with a bold 17+ DIP weekly share under a bold 11-12 DIP label in the account hue, over the bar' (
-        $share.FontSize -ge 17 -and $share.LineHeight -ge 17 -and $share.FontWeight -eq [Windows.FontWeights]::Bold -and
-        $label.FontSize -ge 11 -and $label.FontSize -le 12 -and $label.LineHeight -ge 10.5 -and $label.FontWeight -eq [Windows.FontWeights]::Bold -and
+    Check 'pill cells use HW''s type: a bold 13 DIP weekly share under a bold 8.6 DIP label in the account hue, over the bar' (
+        $share.FontSize -eq 13 -and $share.FontWeight -eq [Windows.FontWeights]::Bold -and
+        $label.FontSize -eq 8.6 -and $label.FontWeight -eq [Windows.FontWeights]::Bold -and
         $label.Foreground -eq $frame.hues[$script:PillState.metrics[0].hue].text -and
-        $label.LineHeight + $share.LineHeight + $bar.Margin.Top + $bar.Height -le 32 -and $firstCell.Child.VerticalAlignment -eq 'Center') "$($share.FontSize) $($label.FontSize)"
+        $label.LineHeight + $share.Margin.Top + $share.LineHeight + $bar.Margin.Top + $bar.Height -le 31 -and $firstCell.Child.VerticalAlignment -eq 'Center') "$($share.FontSize) $($label.FontSize)"
     $rimStops = @($pv.UI.Pill.BorderBrush.GradientStops | ForEach-Object { ([string]$_.Color).Substring(3) })
     Check 'the pill wears HW''s 1.5 DIP rainbow rim, cyan to orange' (
         $pv.UI.Pill.BorderBrush -is [Windows.Media.LinearGradientBrush] -and $pv.UI.Pill.BorderThickness.Left -eq 1.5 -and
