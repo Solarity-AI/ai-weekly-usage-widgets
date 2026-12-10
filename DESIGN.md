@@ -79,7 +79,8 @@ account. Token setup uses a narrower card sized to its instructions.
 
 Pantheon takes the HW widget’s (system stats) frame, type, rim and hues (#457), set at runtime in
 `pantheon-widget/pantheon-view.ps1` (`Get-PantheonFrame`, `$script:PantheonHues`, `$script:PantheonRim`); the other
-widgets keep the frame above.
+widgets keep the frame above. Owner decision: Pantheon keeps these colours (the rainbow rim, a hue per account, the
+level ramp); a design pass never turns them neutral or grey, even for a "colour only for meaning" rule.
 
 | Token | Dark | Light |
 | --- | --- | --- |
