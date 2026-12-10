@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Fixed (Windows):** the taskbar pill shows both of an Antigravity seat's weekly pools side by side in its cell ("G 45%" for Gemini, "C 88%" for Claude and GPT, each with its own bar), as the overview does, instead of only the higher one.
+
 ## 1.18.0 (2026-12-10)
 
 **Changed (Windows):** the taskbar pill shows each seat's full name ("HYPERION", "ATLAS") instead of a 2-letter abbreviation.

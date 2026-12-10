@@ -76,8 +76,12 @@ light theme the label is that hue darkened by half, as on the HW pill), so a dot
 cue: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share at least in amber, even
 while the ramp would say green, so pace risk shows without opening the card; a share already amber or orange keeps its
 colour, old readings (`*`) never get the cue, and red stays for 100% only. The overview and the pill read the pace from 1
-helper (`Get-PantheonPace`), so they never disagree. It uses the higher of the 2 Antigravity pools to represent that
-account. Token setup uses a narrower card sized to its instructions.
+helper (`Get-PantheonPace`), so they never disagree. An Antigravity seat shows both of its quota pools in its 1 cell:
+the seat's name over 2 side-by-side columns, Gemini then Claude and GPT, each a share with a short pool tag in the
+label's muted 8.6 DIP bold ("G 45%", "C 88%") over its own bar, with its own level colour, pace cue, `*` and dash;
+the seat is placed by its higher pool, and the full pool names are in the tooltip and on the overview. This adds about
+30 DIP to the pill; a cell per pool with its full name would add about 170, and 2 rows would not fit the 31 DIP inside
+the rim. Token setup uses a narrower card sized to its instructions.
 
 ### Pantheon (Windows): the system stats widget’s look
 
@@ -123,7 +127,9 @@ level ramp); a design pass never turns them neutral or grey, even for a "colour 
   lifted 0.35 DIP to HW's place; the label is drawn 1.4 DIP higher (WPF sets small caps lower in their line than
   GDI+), so the caps, digits and bar sit within 1 px of HW's at 100 % and 150 %. A cell is at least HW's 44 DIP (38 compact) and grows only to fit its full name, with
   4 DIP on both sides of the text so a name never touches a hairline; a 1 DIP hairline 15 DIP tall, inset from the rim
-  as on the HW pill, sits between cells. The pill shows the weekly share only.
+  as on the HW pill, sits between cells. The pill shows the weekly share only. An Antigravity seat's 2 pool columns
+share its cell, 2 DIP in from each side of their column, so each pool's bar sits 8 DIP from the cell's edge and
+from the other pool's bar.
 - **No progress bars** in the overview (owner rule): the HW card’s bars are not copied.
 
 ## Tokens

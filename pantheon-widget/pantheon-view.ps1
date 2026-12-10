@@ -960,6 +960,35 @@ function Add-PantheonSetup {
     [void]$Header.Children.Add($box)
 }
 
+function Get-PantheonPillShare {
+    # 1 weekly share on the pill: its text, level colour (the pace cue included), old-reading mark and spoken description.
+    param($Reading, [string]$Name, $Now, $NowUnix)
+    $used = $Reading.weekly
+    $value = Format-Percent $used
+    $level = Get-PantheonLevel $used
+    $description = if ($null -eq $used) { "$Name weekly usage unknown" } else { "$Name $value weekly" }
+    # Pace risk: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share at
+    # least in amber, even while the ramp would still say green, so the pill warns before the limit; a share
+    # already amber or orange keeps its colour, and red stays for 100% only.
+    $pace = Get-PantheonPace $Reading $Now
+    if (Test-PantheonPaceRisk $pace) {
+        if ($level -eq 'green') { $level = 'amber' }
+        $description += ", $($pace.status.ToLowerInvariant())"
+    }
+    $stale = $false
+    if ($Reading -and ($script:CollectorFailure -or -not (Test-PantheonFresh $Reading $NowUnix))) {
+        $age = if ($null -ne $Reading.lastRead) { Format-Age ([DateTimeOffset]::FromUnixTimeSeconds($Reading.lastRead)) $Now } else { 'unknown time' }
+        $description += ", last read $age"
+        $value += '*'
+        $stale = $true
+    }
+    return @{ value = $value; weekly = $used; level = $level; stale = $stale; description = $description }
+}
+
+# An Antigravity seat's 2 quota pools, in the fixed order its pill cell shows them, each with the short tag that
+# marks its share there (the full names are in the tooltip and on the overview).
+$script:PantheonPools = @(@{ name = 'Gemini'; tag = 'G' }, @{ name = 'Claude and GPT'; tag = 'C' })
+
 function Get-PantheonPillMetrics {
     param($Rows, $Now)
     $nowUnix = ConvertTo-Unix $Now
@@ -975,29 +1004,29 @@ function Get-PantheonPillMetrics {
         $label = $prefix; $suffix = 2
         while ($labels.ContainsKey($label)) { $label = "$prefix $suffix"; $suffix++ }
         $labels[$label] = $true
-        $reading = $group.Group | Where-Object {
-            $null -ne $_.weekly -and ($null -eq $_.reset -or $_.reset -gt $nowUnix)
-        } | Sort-Object @{Expression={$_.weekly};Descending=$true}, @{Expression={$_.lastRead};Descending=$true} | Select-Object -First 1
-        $used = $reading.weekly
-        $value = Format-Percent $used
-        $level = Get-PantheonLevel $used
-        $description = if ($null -eq $used) { "$account weekly usage unknown" } else { "$account $value weekly" }
-        # Pace risk: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share at
-        # least in amber, even while the ramp would still say green, so the pill warns before the limit; a share
-        # already amber or orange keeps its colour, and red stays for 100% only.
-        $pace = Get-PantheonPace $reading $Now
-        if (Test-PantheonPaceRisk $pace) {
-            if ($level -eq 'green') { $level = 'amber' }
-            $description += ", $($pace.status.ToLowerInvariant())"
+        $current = @($group.Group | Where-Object { $null -ne $_.weekly -and ($null -eq $_.reset -or $_.reset -gt $nowUnix) })
+        $reading = $current | Sort-Object @{Expression={$_.weekly};Descending=$true}, @{Expression={$_.lastRead};Descending=$true} | Select-Object -First 1
+        $share = Get-PantheonPillShare $reading $account $Now $nowUnix
+        # An Antigravity seat has 2 quota pools, Gemini and Claude and GPT, each with its own weekly limit. Its 1 cell
+        # keeps the seat's name over 2 side-by-side shares, each tagged with its pool ("G 45%", "C 88%") and with its
+        # own colour, pace cue, old-reading mark and bar, so the pill shows both pools as the overview does. The seat
+        # is placed by its higher pool.
+        $pools = @()
+        if (@($group.Group | Where-Object { [string]$_.name -match ' · (Gemini|Claude and GPT)$' }).Count) {
+            $pools = @(foreach ($pool in $script:PantheonPools) {
+                $row = @($group.Group | Where-Object { [string]$_.name -match " · $($pool.name)`$" } |
+                    Sort-Object @{Expression={$_.lastRead};Descending=$true})[0]
+                $poolReading = if ($null -ne $row.weekly -and ($null -eq $row.reset -or $row.reset -gt $nowUnix)) { $row }
+                $part = Get-PantheonPillShare $poolReading "$account · $($pool.name)" $Now $nowUnix
+                [pscustomobject]@{tag=$pool.tag; pool=$pool.name; value=$part.value; weekly=$part.weekly; level=$part.level
+                    stale=$part.stale; description=$part.description}
+            })
+            $share.value = ($pools | ForEach-Object { "$($_.tag) $($_.value)" }) -join ' '
+            $share.stale = @($pools | Where-Object stale).Count -gt 0
+            $share.description = ($pools.description -join ' · ')
         }
-        $stale = $false
-        if ($reading -and ($script:CollectorFailure -or -not (Test-PantheonFresh $reading $nowUnix))) {
-            $age = if ($null -ne $reading.lastRead) { Format-Age ([DateTimeOffset]::FromUnixTimeSeconds($reading.lastRead)) $Now } else { 'unknown time' }
-            $description += ", last read $age"
-            $value += '*'
-            $stale = $true
-        }
-        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; hue=$hues[[string]$group.Name]; value=$value; weekly=$used; level=$level; stale=$stale; description=$description}
+        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; hue=$hues[[string]$group.Name]; value=$share.value
+            weekly=$share.weekly; level=$share.level; stale=$share.stale; description=$share.description; pools=$pools}
     }
     $metrics | Sort-Object @{Expression={$_.weekly};Descending=$true}, name, seatId
 }
@@ -1026,7 +1055,7 @@ $script:PantheonBarHeight = 2.6
 # each side of the cell and the bar 8 DIP (HW's inset), so a 44 DIP cell (HW's) holds a short name and a longer name
 # widens only its own cell.
 $script:PantheonPillType = @{ label = 8.6; labelLine = 9.4; value = 13; valueLine = 15; valueGap = -1.5; barGap = 0.4; lift = 0.7
-    labelRaise = 1.4; textPad = 4; barInset = 8; cell = 44; compactCell = 38; hairline = 15 }
+    labelRaise = 1.4; textPad = 4; barInset = 8; cell = 44; compactCell = 38; hairline = 15; poolGap = 2 }
 
 function New-PantheonPillBar {
     param($Used, $Brush, [bool]$Stale, [bool]$Dark)
@@ -1094,23 +1123,34 @@ function Update-PantheonPillVisual {
         $label = New-TextBlock $metric.label $type.label $(if ($hue) { $hue.text } else { $frame.sub }) 'Bold'
         $label.Name = 'Label'; $label.LineStackingStrategy = 'BlockLineHeight'; $label.LineHeight = $type.labelLine
         $label.RenderTransform = New-Object Windows.Media.TranslateTransform(0, -$type.labelRaise)
-        $brush = Get-PantheonLevelBrush $metric.level $theme
-        $value = New-TextBlock $metric.value $type.value $brush 'Bold'
-        $value.Name = 'Value'; $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = $type.valueLine
-        $value.Margin = New-Object Windows.Thickness(0, $type.valueGap, 0, 0)
-        [Windows.Documents.Typography]::SetNumeralAlignment($value, [Windows.FontNumeralAlignment]::Tabular)
-        foreach ($text in $label,$value) {
+        # 1 share: the weekly share in its level colour (bold 13 DIP, tabular digits) over its 2.6 DIP bar in the same
+        # colour, muted when old. A pool's share leads with its short tag in the label's muted 8.6 DIP bold ("G 45%").
+        $newShare = {
+            param($Share, [string]$Tag)
+            $brush = Get-PantheonLevelBrush $Share.level $theme
+            $value = New-TextBlock ([string]$Share.value) $type.value $brush 'Bold'
+            if ($Tag) {
+                $value.Text = ''
+                $tagRun = New-Object Windows.Documents.Run ($Tag + [char]0x2009)
+                $tagRun.FontSize = $type.label; $tagRun.Foreground = $frame.sub
+                [void]$value.Inlines.Add($tagRun)
+                [void]$value.Inlines.Add((New-Object Windows.Documents.Run ([string]$Share.value)))
+            }
+            $value.Name = 'Value'; $value.LineStackingStrategy = 'BlockLineHeight'; $value.LineHeight = $type.valueLine
+            $value.Margin = New-Object Windows.Thickness(0, $type.valueGap, 0, 0)
+            [Windows.Documents.Typography]::SetNumeralAlignment($value, [Windows.FontNumeralAlignment]::Tabular)
             # HW's face: Segoe UI Variable Display where installed, else Segoe UI.
-            $text.FontFamily = 'Segoe UI Variable Display, Segoe UI'; $text.TextAlignment = 'Center'; $text.TextWrapping = 'NoWrap'
+            $value.FontFamily = 'Segoe UI Variable Display, Segoe UI'; $value.TextAlignment = 'Center'; $value.TextWrapping = 'NoWrap'
+            $bar = New-PantheonPillBar $Share.weekly $(if ($Share.stale) { $frame.sub } else { $brush }) ([bool]$Share.stale) ($theme.name -ne 'light')
+            return @{ value = $value; bar = $bar }
         }
-        [void]$stack.Children.Add($label); [void]$stack.Children.Add($value)
+        $label.FontFamily = 'Segoe UI Variable Display, Segoe UI'; $label.TextAlignment = 'Center'; $label.TextWrapping = 'NoWrap'
+        [void]$stack.Children.Add($label)
         $fit = New-Object Windows.Controls.Viewbox
         $fit.StretchDirection = 'DownOnly'; $fit.Child = $stack
         # The bar sits outside the Viewbox, so it spans the cell's width less HW's 8 DIP inset on each side whatever
         # the text's width.
-        $bar = New-PantheonPillBar $metric.weekly $(if ($metric.stale) { $frame.sub } else { $brush }) ([bool]$metric.stale) ($theme.name -ne 'light')
         $inset = $type.barInset - $type.textPad
-        $bar.Margin = New-Object Windows.Thickness($inset, $type.barGap, $inset, 0)
         $content = New-Object Windows.Controls.StackPanel
         $content.Name = 'CellContent'; $content.VerticalAlignment = 'Center'
         # The label's caps sit below its line's top, so the centred block is lifted a little to even the room above the
@@ -1118,7 +1158,27 @@ function Update-PantheonPillVisual {
         # the cell instead of growing it: at 110 % display scale layout rounding grew a bottom margin until the cell
         # overflowed the room inside the pill's rim.
         $content.Margin = New-Object Windows.Thickness(0, -$type.lift, 0, 0)
-        [void]$content.Children.Add($fit); [void]$content.Children.Add($bar)
+        [void]$content.Children.Add($fit)
+        if (@($metric.pools | Where-Object { $_ }).Count) {
+            # An Antigravity seat: its name over 2 equal side-by-side columns, 1 per quota pool, each with its tagged
+            # share and its own bar; the columns keep the 3 lines' heights, so the cell stays inside the rim.
+            $columns = New-Object Windows.Controls.Primitives.UniformGrid
+            $columns.Name = 'Pools'; $columns.Rows = 1; $columns.Columns = @($metric.pools).Count
+            foreach ($pool in $metric.pools) {
+                $part = & $newShare $pool $pool.tag
+                $column = New-Object Windows.Controls.StackPanel
+                $column.Name = 'Pool'; $column.Margin = New-Object Windows.Thickness($type.poolGap, 0, $type.poolGap, 0)
+                $part.bar.Margin = New-Object Windows.Thickness(($inset - $type.poolGap), $type.barGap, ($inset - $type.poolGap), 0)
+                [void]$column.Children.Add($part.value); [void]$column.Children.Add($part.bar)
+                [void]$columns.Children.Add($column)
+            }
+            [void]$content.Children.Add($columns)
+        } else {
+            $part = & $newShare $metric ''
+            [void]$stack.Children.Add($part.value)
+            $part.bar.Margin = New-Object Windows.Thickness($inset, $type.barGap, $inset, 0)
+            [void]$content.Children.Add($part.bar)
+        }
         $cell.Child = $content
         [void]$Ui.PillContent.Children.Add($cell)
     }
