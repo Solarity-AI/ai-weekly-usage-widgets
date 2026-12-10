@@ -1,8 +1,8 @@
-# AI usage widgets design
+# Pantheon widget design
 
 ## Brief
 
-- **Who:** a developer on a Claude, Codex or Antigravity plan with weekly and 5-hour limits.
+- **Who:** a team lead or developer who shares Claude, Codex and Antigravity seats with weekly and 5-hour limits.
 - **When:** at a glance on the taskbar many times a day; the card (a click on the pill) when deciding whether to start a big task.
 - **Decision it helps make:** can I keep working at this pace, or will a limit run out before it resets?
 - **Evidence they need:** the share of the week used, the pace of the week and of the 5-hour session, every limit
@@ -124,8 +124,7 @@ level ramp); a design pass never turns them neutral or grey, even for a "colour 
 
 ## Tokens
 
-Colours are roles in `$script:Themes` in `claude-usage-widget\claude-usage-widget.ps1`; the Codex and Antigravity
-scripts are generated from it by `tools/sync.ps1`.
+Colours are roles in `$script:Themes` in `pantheon-widget\pantheon-widget.ps1`.
 
 | Role | Dark | Light |
 | --- | --- | --- |
@@ -138,13 +137,10 @@ scripts are generated from it by `tools/sync.ps1`.
 
 | Widget | Accent | Used for |
 | --- | --- | --- |
-| Claude | #D97757 | card mark, pill dot, section headers, reset marker |
-| Codex | #6E7BF2 | the same |
-| Antigravity | #3FB68B | the same |
-| Pantheon | #55B9C9 | the same |
+| Pantheon | #55B9C9 | card mark, pill dot, section headers, reset marker |
 
 - **Accent as text:** section titles use the accent mixed toward white (dark) or black (light) until it reaches 5:1
-  against the card (`Get-AccentText`); a test checks all 3 accents reach 4.5:1 on both themes.
+  against the card (`Get-AccentText`); a test checks accents reach 4.5:1 on both themes.
 - **Section headers (Windows):** a plain sentence-case label in the accent text (4.5:1 or more) over a 1-DIP hairline,
   no band, so the numbers under it lead (`Set-SectionHeader`). The text's contrast is still
   computed against the old band colour (`Get-HeaderTint`), which keeps it at 4.5:1 or more on the card too.
@@ -155,11 +151,7 @@ scripts are generated from it by `tools/sync.ps1`.
 - **Bars:** 8 DIP, a gradient within the level colour; the share used sits in a chip tinted with the level colour.
 - **Never pink or magenta** (no #F472B6, #F43F5E, rose or fuchsia), and no purple-to-blue gradients.
 - **Type:** Segoe UI. Card title 20 DIP semibold (15 pt); share used 56 DIP; limit labels 16 DIP; body text at least
-  14.7 DIP (11 pt); section titles 14.7 DIP semibold, sentence case (capitals on
-  macOS and GNOME). Pill: the share 16 DIP, its sub-text 11 DIP.
+  14.7 DIP (11 pt); section titles 14.7 DIP semibold, sentence case. Pill: the share 16 DIP, its sub-text 11 DIP.
 - **Shape:** card radius 12, padding 22 × 16, a soft shadow; pace boxes and the chart frame radius 8, section headers 6, chips a full capsule.
 - **Contrast:** text at least 4.5:1 in both themes.
 - **Motion:** none.
-
-The GNOME (`linux/`) and macOS (`macos/`) cards are separate code with their own layout; they use the same palette and
-accents but not this layout.

@@ -1,13 +1,12 @@
 # Docs
 
-Where to read more about the widgets. Start with the [README](../README.md).
+Where to read more about the Pantheon widget. Start with the [README](../README.md).
 
 | Topic | Where |
 |---|---|
-| What the widgets show and what they read | [How it works and what it reads](../README.md#how-it-works-and-what-it-reads) |
+| What the widget shows and what it reads | [How it works](../README.md#how-it-works) |
 | Install and uninstall on Windows | [Install](../README.md#install), [Uninstall](../README.md#uninstall) |
 | Common problems and fixes (FAQ) | [Troubleshooting](../README.md#troubleshooting) |
-| The macOS menu-bar app | [macos/README.md](../macos/README.md) |
 | Build, test and release | [Develop](../README.md#develop) |
 | What changed in each version | [CHANGELOG.md](../CHANGELOG.md) |
 | Reporting a security problem | [SECURITY.md](../SECURITY.md) |

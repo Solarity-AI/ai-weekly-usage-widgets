@@ -1,10 +1,12 @@
 # Changelog
 
-Each release is listed here, newest first. The version is `$script:Version` in `claude-usage-widget\claude-usage-widget.ps1` and `appVersion` in `macos/Sources/Core.swift`; tagging `v<version>` publishes it as a GitHub release with downloadable zips.
+Each release is listed here, newest first. The version is `$script:Version` in `pantheon-widget\pantheon-widget.ps1`; tagging `v<version>` publishes it as a GitHub release with the downloadable zip.
 
 ## Unreleased
 
 **Added (Windows):** Pantheon's taskbar pill shows a small bar under each weekly share, filled to that share in its colour, and the overview has a Resets column with each seat's weekly reset time ("Fri 09:51"), which no longer repeats in the row's sub-line.
+
+**Removed (Windows):** the separate Claude, Codex and Antigravity widgets. Pantheon shows every AI account in 1 pill and replaces them; the release zip now holds only Pantheon. An installed older widget keeps running until you remove it with its own uninstaller (`%LOCALAPPDATA%\ClaudeUsageWidget\uninstall.ps1`, and the same for `CodexUsageWidget` and `AntigravityUsageWidget`).
 
 ## 1.16.0 (2026-12-10)
 
