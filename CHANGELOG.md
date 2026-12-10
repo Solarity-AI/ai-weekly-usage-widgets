@@ -6,6 +6,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 **Changed (Windows):** Pantheon's overview sizes its account column to the longest name and sub-line, keeps Weekly, 5-hour and Score in equal columns with no gap over 160 px and centres the block in the card, which now grows to fill the screen's height; colour is kept for meaning (numbers neutral, amber only for a 90-99% weekly share and a fast pace, red only for a reached limit, cool account dots); a 1 px neutral border replaces the rainbow rim, every row's rule runs straight to both ends and the footer sits right under the last row; pill labels grow to 12 DIP over an 8 DIP dot with even spacing.
 
+**Fixed (Windows):** a roster of 1 seat says "1 seat" in Pantheon's title chip, a score part that lost 0.05 points reads "Full points" instead of "−0 pts", and the pace breakdown on every card says "1 point" instead of "1 points".
+
 ## 1.14.0 (2026-12-09)
 
 **Changed (Windows):** Pantheon takes the system stats widget's look: a gradient capsule and card with a thin rainbow rim, each account in its own hue, a bold weekly share that leads each pill cell, and a 4-column overview (Account, Weekly, 5-hour, Score) that fills the card edge to edge and whose rows fold the machine, pace, reset and last read into 1 sub-line.

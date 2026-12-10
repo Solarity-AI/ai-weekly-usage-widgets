@@ -255,4 +255,15 @@ Update-PantheonView $refusedData $theme @{} $clock
 $tokenActions = @($script:UI.PantheonHeader.Children | Where-Object { $_ -is [Windows.Controls.WrapPanel] } |
     ForEach-Object { $_.Children } | Where-Object { $_ -is [Windows.Controls.Button] -and $_.Content.Text -eq 'Add Olympus token' })
 Check 'TC-434 a refused Olympus token shows an Add Olympus token action in the card' ($tokenActions.Count -eq 1) $tokenActions.Count
+# A roster of 1 seat counts it in the singular, also when an Antigravity seat shows its 2 pool limits.
+$chips = foreach ($names in @('Atlas'), @('Hyperion · Gemini', 'Hyperion · Claude and GPT')) {
+    $oneSeat = New-PantheonRenderData 'pools' $clock
+    $oneSeat.seats = @($oneSeat.seats | Where-Object { $_.name -in $names })
+    Update-PantheonView $oneSeat $theme @{} $clock
+    $script:UI.PlanText.Text
+}
+Check 'TC-468 the seat chip says 1 seat, not 1 seats' (($chips -join ' / ') -eq '1 seat / 1 seat · 2 limits') ($chips -join ' / ')
+# A loss that rounds to 0.0 points reads "Full points", like any smaller loss; it never reads "−0 pts".
+$lost = @(0.04, 0.05, 0.06) | ForEach-Object { Format-PantheonLost $_ }
+Check 'TC-470 a score part never reads minus 0 pts' (($lost -join ' / ') -eq 'Full points / Full points / −0.1 pts') ($lost -join ' / ')
 . (Join-Path $PSScriptRoot 'test-pantheon-pill.ps1')
