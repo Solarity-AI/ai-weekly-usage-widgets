@@ -76,8 +76,9 @@ light theme the label is that hue darkened by half, as on the HW pill), so a dot
 cue: a seat whose pace word on the overview is amber ("Too fast", "Cutting close") shows its share at least in amber, even
 while the ramp would say green, so pace risk shows without opening the card; a share already amber or orange keeps its
 colour, old readings (`*`) never get the cue, and red stays for 100% only. The overview and the pill read the pace from 1
-helper (`Get-PantheonPace`), so they never disagree. It uses the higher of the 2 Antigravity pools to represent that
-account. Token setup uses a narrower card sized to its instructions.
+helper (`Get-PantheonPace`), so they never disagree. An Antigravity seat shows both of its quota pools, each in its own
+cell labelled with its full row name as on the overview ("HYPERION · GEMINI", "HYPERION · CLAUDE AND GPT"), side by side in
+that fixed order and placed by the higher pool; 2 rows in 1 cell would not fit the 31 DIP inside the pill's rim. Token setup uses a narrower card sized to its instructions.
 
 ### Pantheon (Windows): the system stats widget’s look
 

@@ -968,16 +968,37 @@ function Get-PantheonPillMetrics {
     # Each cell is labelled with the seat's full name as Olympus gives it, in HW's caps (owner request: full names,
     # never abbreviations). Labels are given in seat ID order, so a name the registry repeats is numbered the same way
     # as readings change.
-    $metrics = foreach ($group in @($Rows | Group-Object { $_.seatId } | Sort-Object Name)) {
+    $poolNames = @('Gemini', 'Claude and GPT')
+    $cells = foreach ($group in @($Rows | Group-Object { $_.seatId } | Sort-Object Name)) {
         $account = ($group.Group[0].name -replace ' · (Gemini|Claude and GPT)$', '').Trim()
         $prefix = ($account -replace '\s+', ' ').Trim().ToUpperInvariant()
         if (-not $prefix) { $prefix = ([string]$group.Name).ToUpperInvariant() }
         $label = $prefix; $suffix = 2
         while ($labels.ContainsKey($label)) { $label = "$prefix $suffix"; $suffix++ }
         $labels[$label] = $true
-        $reading = $group.Group | Where-Object {
-            $null -ne $_.weekly -and ($null -eq $_.reset -or $_.reset -gt $nowUnix)
-        } | Sort-Object @{Expression={$_.weekly};Descending=$true}, @{Expression={$_.lastRead};Descending=$true} | Select-Object -First 1
+        $current = @($group.Group | Where-Object { $null -ne $_.weekly -and ($null -eq $_.reset -or $_.reset -gt $nowUnix) })
+        # An Antigravity seat has 2 quota pools, Gemini and Claude and GPT, each with its own weekly limit: each pool
+        # gets its own cell, labelled with its full row name as on the overview ("HYPERION · GEMINI"), so the pill
+        # shows both, as the overview does. The cells stay side by side in a fixed pool order, and the seat is placed
+        # by its higher pool. Any other seat keeps 1 cell with its highest current reading.
+        $pooled = @($group.Group | Where-Object { [string]$_.name -match ' · (Gemini|Claude and GPT)$' })
+        $seatWeekly = $null
+        foreach ($row in $current) { if ($null -eq $seatWeekly -or $row.weekly -gt $seatWeekly) { $seatWeekly = $row.weekly } }
+        if ($pooled.Count) {
+            foreach ($pool in $poolNames) {
+                $row = @($pooled | Where-Object { [string]$_.name -match " · $pool`$" } | Sort-Object @{Expression={$_.lastRead};Descending=$true})[0]
+                if ($null -eq $row) { continue }
+                $reading = if ($null -ne $row.weekly -and ($null -eq $row.reset -or $row.reset -gt $nowUnix)) { $row }
+                @{ account = $account; name = "$account · $pool"; label = "$label · $($pool.ToUpperInvariant())"
+                    seatId = $group.Name; reading = $reading; seatWeekly = $seatWeekly; pool = [array]::IndexOf($poolNames, $pool) }
+            }
+        } else {
+            $reading = $current | Sort-Object @{Expression={$_.weekly};Descending=$true}, @{Expression={$_.lastRead};Descending=$true} | Select-Object -First 1
+            @{ account = $account; name = $account; label = $label; seatId = $group.Name; reading = $reading; seatWeekly = $seatWeekly; pool = 0 }
+        }
+    }
+    $metrics = foreach ($cell in $cells) {
+        $account = $cell.name; $label = $cell.label; $reading = $cell.reading
         $used = $reading.weekly
         $value = Format-Percent $used
         $level = Get-PantheonLevel $used
@@ -997,9 +1018,10 @@ function Get-PantheonPillMetrics {
             $value += '*'
             $stale = $true
         }
-        [pscustomobject]@{name=$account; seatId=$group.Name; label=$label; hue=$hues[[string]$group.Name]; value=$value; weekly=$used; level=$level; stale=$stale; description=$description}
+        [pscustomobject]@{name=$account; account=$cell.account; seatId=$cell.seatId; label=$label; hue=$hues[[string]$cell.seatId]; value=$value
+            weekly=$used; seatWeekly=$cell.seatWeekly; pool=$cell.pool; level=$level; stale=$stale; description=$description}
     }
-    $metrics | Sort-Object @{Expression={$_.weekly};Descending=$true}, name, seatId
+    $metrics | Sort-Object @{Expression={$_.seatWeekly};Descending=$true}, account, seatId, pool
 }
 
 function Set-PantheonPillState {

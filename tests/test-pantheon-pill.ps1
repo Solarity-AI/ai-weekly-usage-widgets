@@ -19,21 +19,30 @@
         $script:Pills = @($pv)
         Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
         $metrics = $script:PillState.metrics
-        $labels = $metrics.label -join ' '
-        Check "weekly usage descends, name breaks ties, unknowns come last, compact=$compact" ($labels -eq 'HYPERION ARTEMIS ATMOS ORION ATLAS ELM OLD') $labels
+        $labels = $metrics.label -join ','
+        Check "weekly usage descends, name breaks ties, unknowns come last, compact=$compact" ($labels -eq 'HYPERION · GEMINI,HYPERION · CLAUDE AND GPT,ARTEMIS,ATMOS,ORION,ATLAS,ELM,OLD') $labels
         $text = $metrics.value -join ' '
-        Check "weekly-only pill uses the higher pool, keeps zero, marks old data, compact=$compact" ($text -eq '93% 84% 84% 58%* 0% — —') $text
+        Check "weekly-only pill keeps zero, marks old data, compact=$compact" ($text -eq '19% 93% 84% 84% 58%* 0% — —') $text
+        # Regression: an Antigravity seat's 2 quota pools (Gemini, Claude and GPT) each get their own cell, side by
+        # side in a fixed pool order and placed by the higher pool, as the overview lists both; the pill used to keep
+        # only the higher pool.
+        $poolCells = @($metrics | Where-Object seatId -eq 'dual')
+        Check "an Antigravity seat shows both quota pools as 2 adjacent cells, compact=$compact" (
+            $poolCells.Count -eq 2 -and $metrics[0].seatId -eq 'dual' -and $metrics[1].seatId -eq 'dual' -and
+            $poolCells[0].label -eq 'HYPERION · GEMINI' -and $poolCells[0].value -eq '19%' -and
+            $poolCells[1].label -eq 'HYPERION · CLAUDE AND GPT' -and $poolCells[1].value -eq '93%' -and
+            $poolCells[0].hue -eq $poolCells[1].hue) (($poolCells | ForEach-Object { "$($_.label) $($_.value)" }) -join ', ')
         $colors = $metrics.level -join ' '
-        Check "pill shares in the level ramp: orange from 75%, amber from 50%, green below, red only at 100%, compact=$compact" ($colors -eq 'orange orange orange amber green gray gray') $colors
+        Check "pill shares in the level ramp: orange from 75%, amber from 50%, green below, red only at 100%, compact=$compact" ($colors -eq 'green orange orange orange amber green gray gray') $colors
         $desc = [Windows.Automation.AutomationProperties]::GetName($pv.UI.Pill)
-        Check "accessible pill gives full names and reading age, compact=$compact" ($desc -like '*Hyperion 93% weekly*Orion 58% weekly, last read 2h 0m ago*' -and $desc -notlike '*99%*') $desc
+        Check "accessible pill gives full names and reading age, compact=$compact" ($desc -like '*Hyperion · Gemini 19% weekly*Hyperion · Claude and GPT 93% weekly*Orion 58% weekly, last read 2h 0m ago*' -and $desc -notlike '*99%*') $desc
         $cells = @($pv.UI.PillContent.Children | Where-Object { $_ -is [Windows.Controls.Border] })
         $hairlines = @($pv.UI.PillContent.Children | Where-Object { $_ -is [Windows.Shapes.Rectangle] })
         $part = { param($Cell, [string]$Name) [Windows.LogicalTreeHelper]::FindLogicalNode($Cell, $Name) }
         $actualText = @($cells | ForEach-Object { (& $part $_ 'Value').Text }) -join ' '
         Check "visible pill cells render all weekly values with the level brush, compact=$compact" (
-            $actualText -eq $text -and (& $part $cells[0] 'Value').Foreground -eq (Get-PantheonFrame $theme.name).orange -and
-            (& $part $cells[3] 'Value').Foreground -eq (Get-PantheonFrame $theme.name).amber) $actualText
+            $actualText -eq $text -and (& $part $cells[1] 'Value').Foreground -eq (Get-PantheonFrame $theme.name).orange -and
+            (& $part $cells[4] 'Value').Foreground -eq (Get-PantheonFrame $theme.name).amber) $actualText
         # Owner request (#505): a bar under each number, HW's pill meter, filled to the weekly share in the number's
         # colour; an old reading's fill is muted and no reading is the track alone.
         $pv.Win.Content.Measure([Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity))
@@ -74,7 +83,7 @@
         $scoredDesc = [Windows.Automation.AutomationProperties]::GetName($pv.UI.Pill)
         Check "the pill stays weekly-only when scores arrive, compact=$compact" (
             ($scoredMetrics.value -join ' ') -eq $text -and ($scoredMetrics.level -join ' ') -eq $colors -and
-            ($scoredMetrics.label -join ' ') -eq $labels -and $scoredDesc -eq $desc) ($scoredMetrics.value -join ' ')
+            ($scoredMetrics.label -join ',') -eq $labels -and $scoredDesc -eq $desc) ($scoredMetrics.value -join ' ')
         $pv.UI.Pill.Measure([Windows.Size]::new([double]::PositiveInfinity,34))
         Check "pill expands to its measured cells, compact=$compact" ($pv.UI.Pill.DesiredSize.Width -ge $cells.Count * 36) $pv.UI.Pill.DesiredSize.Width
         Set-PantheonPillState @{} @() $theme @{status='no_token'} $time.UtcDateTime
@@ -109,17 +118,25 @@
         @(Get-PantheonPillMetrics $atLimit $paceClock | Where-Object { $_.name -in $risky -and $_.level -ne 'red' }).Count -eq 0) ''
     [array]::Reverse($rows)
     $refreshed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
-    Check 'unchanged readings keep their order when collection order reverses' (($refreshed.label -join ' ') -eq $labels) ($refreshed.label -join ' ')
+    Check 'unchanged readings keep their order when collection order reverses' (($refreshed.label -join ',') -eq $labels) ($refreshed.label -join ',')
     $hueOf = @{}; foreach ($m in $refreshed) { $hueOf[$m.label] = $m.hue }
     Check 'each account label has an HW hue' (@($refreshed | Where-Object { $_.hue -notin $script:PantheonHues }).Count -eq 0) ($refreshed.hue -join ' ')
     ($rows | Where-Object { $_.seatId -eq 'atlas' }).weekly = 97
     $changed = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
-    Check 'updated usage moves the account while keeping its full-name label' (($changed.label -join ' ') -eq 'ATLAS HYPERION ARTEMIS ATMOS ORION ELM OLD') ($changed.label -join ' ')
+    Check 'updated usage moves the account while keeping its full-name label' (($changed.label -join ',') -eq 'ATLAS,HYPERION · GEMINI,HYPERION · CLAUDE AND GPT,ARTEMIS,ATMOS,ORION,ELM,OLD') ($changed.label -join ',')
+    # A pool that overtakes the other keeps its place: the 2 cells never swap as usage changes.
+    ($rows | Where-Object { $_.name -eq 'Hyperion · Gemini' }).weekly = 95
+    $overtaken = @(Get-PantheonPillMetrics $rows $time.UtcDateTime)
+    Check 'a seat''s pool cells keep their fixed order when the other pool leads' (($overtaken.label -join ',') -eq 'ATLAS,HYPERION · GEMINI,HYPERION · CLAUDE AND GPT,ARTEMIS,ATMOS,ORION,ELM,OLD' -and
+        ($overtaken.value -join ' ') -like '97% 95% 93% *') ($overtaken.label -join ',')
+    ($rows | Where-Object { $_.name -eq 'Hyperion · Gemini' }).weekly = 19
     # A name the registry repeats is numbered in seat ID order; a seat without a name falls back to its seat ID.
     $twins = @(@{seatId='b'; name='Vega'; weekly=10; lastRead=$epoch}, @{seatId='a'; name='Vega'; weekly=20; lastRead=$epoch},
-        @{seatId='c-seat'; name=''; weekly=5; lastRead=$epoch})
+        @{seatId='c-seat'; name=''; weekly=5; lastRead=$epoch},
+        @{seatId='d'; name='Vega · Claude and GPT'; weekly=$null}, @{seatId='d'; name='Vega · Gemini'; weekly=2; lastRead=$epoch})
     $twinLabels = @(Get-PantheonPillMetrics $twins $time.UtcDateTime).label -join ','
-    Check 'a repeated seat name is numbered, a nameless seat shows its seat ID' ($twinLabels -eq 'VEGA,VEGA 2,C-SEAT') $twinLabels
+    Check 'a repeated seat name is numbered once per seat, a pool without a reading keeps its cell, a nameless seat shows its seat ID' (
+        $twinLabels -eq 'VEGA,VEGA 2,C-SEAT,VEGA 3 · GEMINI,VEGA 3 · CLAUDE AND GPT') $twinLabels
     Check 'updated usage keeps each account''s hue' (@($changed | Where-Object { $hueOf[$_.label] -ne $_.hue }).Count -eq 0) ($changed.hue -join ' ')
     $pv = New-PillVisual; $script:Pills = @($pv); $script:Settings = @{compact=$false}
     Set-PantheonPillState @{} $rows $theme @{status='ok'} $time.UtcDateTime
