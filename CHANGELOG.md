@@ -4,6 +4,10 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Fixed (Windows):** when Olympus refuses Pantheon's token, the card says so and offers *Add Olympus token*, instead of blaming the connection.
+
+**Fixed (Windows):** run-out, reset and *Next try at* times in the pace lines, alerts and status use 24-hour time and English day names on every Windows time format, like the rest of the card.
+
 **Added (Windows):** Pantheon's overview has a Score column with each AI seat's 0–100 score for today from Company Dashboard, and a seat's detail lists the 6 parts with the points each lost; the pill still shows weekly usage only.
 
 **Changed (Windows):** Pantheon sorts accounts on the pill by weekly usage, highest first, with ties by name and unknown readings last.

@@ -409,7 +409,18 @@ function Update-PantheonView {
     [void]$hero.Children.Add($caption)
     [void]$header.Children.Add($hero)
     if ($script:CollectorFailure -or $Data.message) {
-        [void]$header.Children.Add((New-TextBlock $(if ($script:CollectorFailure) { $script:CollectorFailure } else { $Data.message }) 15 $T.amberChipB))
+        $problem = New-TextBlock $(if ($script:CollectorFailure) { $script:CollectorFailure } else { $Data.message }) 15 $T.amberChipB
+        if (-not $script:CollectorFailure -and $Data.status -eq 'unauthorized') {
+            # A refused token is fixed here, like the score token below, not only from the pill's menu.
+            $note = New-Object Windows.Controls.WrapPanel
+            $problem.VerticalAlignment = 'Center'; $problem.Margin = '0,0,10,0'
+            [void]$note.Children.Add($problem)
+            $action = New-PantheonAction (New-TextBlock 'Add Olympus token' 15 $T.accentTextB 'SemiBold') $T
+            $action.Padding = '10,4'; $action.BorderThickness = '1'; $action.Background = $T.headerTintB
+            $action.add_Click({ Show-PantheonTokenDialog })
+            [void]$note.Children.Add($action)
+            [void]$header.Children.Add($note)
+        } else { [void]$header.Children.Add($problem) }
     }
     if ($Data.scoresMessage -and $Data.scoresStatus -ne 'ok') {
         $note = New-Object Windows.Controls.WrapPanel
@@ -635,7 +646,7 @@ function Set-PantheonPillState {
     param($State, $Rows, $T, $Data, $Now)
     $State.metrics = @(Get-PantheonPillMetrics $Rows $Now)
     $State.theme = $T
-    $State.message = if ($Data.status -eq 'no_token') { 'Add token' }
+    $State.message = if ($Data.status -in 'no_token','unauthorized') { 'Add token' }
         elseif ($null -eq $Data -and -not $script:CollectorFailure) { 'Loading…' } else { 'No readings' }
     $State.a11y = if ($State.metrics.Count) { 'Pantheon · ' + ($State.metrics.description -join ' · ') } else { 'Pantheon · ' + $State.message }
     $script:PillState = $State

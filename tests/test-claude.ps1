@@ -218,6 +218,21 @@ function New-Object { if ([string]$args[0] -ne 'IO.FileStream') { return Microso
 $threw = $false; try { Write-FlushedText $ft 'x' } catch { $threw = $true }
 Remove-Item function:New-Object
 Check 'Write-FlushedText: a failed write throws and deletes its temp file' ($threw -and -not (Test-Path -LiteralPath $ft)) "threw=$threw exists=$(Test-Path -LiteralPath $ft)"
+# QA-02: pace lines and alerts use the card's 24-hour time with English day names, whatever the Windows format.
+$culture0 = [Threading.Thread]::CurrentThread.CurrentCulture
+try {
+    $nowL = [DateTime]::Now.Date.AddHours(9)
+    $tomorrow2pm = $nowL.Date.AddDays(1).AddHours(14).ToUniversalTime()
+    $later = $nowL.Date.AddDays(3).AddHours(14).ToUniversalTime()
+    $times = foreach ($c in 'en-US', 'de-DE') {
+        [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::new($c)
+        Format-LocalTime $tomorrow2pm $nowL.ToUniversalTime()
+        Format-LocalTime $later $nowL.ToUniversalTime()
+    }
+} finally { [Threading.Thread]::CurrentThread.CurrentCulture = $culture0 }
+$day3 = $nowL.Date.AddDays(3).ToString('ddd', [Globalization.CultureInfo]::InvariantCulture)
+Check 'TC-437 Format-LocalTime: 24-hour time and English day names in every Windows format' (
+    ($times -join '|') -eq "tomorrow 14:00|$day3 14:00|tomorrow 14:00|$day3 14:00") ($times -join '|')
 # Format-Age: the card's "(5m ago)" after the source line
 $n0 = '2026-11-12T12:00:00Z'
 $ages = @((Format-Age '2026-11-12T11:59:30Z' $n0), (Format-Age '2026-11-12T11:55:00Z' $n0), (Format-Age '2026-11-12T09:57:00Z' $n0), (Format-Age '2026-11-09T11:00:00Z' $n0), (Format-Age $null $n0))

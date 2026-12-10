@@ -113,6 +113,13 @@ function Get-PantheonRegistry($Folder, [bool]$Refresh) {
     }
 }
 
+# A service that refuses a token answers 401 or 403; anything else is a connection or service problem.
+function Test-PantheonRefused($ErrorRecord) {
+    $code = 0
+    try { $code = [int]$ErrorRecord.Exception.Response.StatusCode } catch { $code = 0 }
+    return ($code -in 401,403 -or [string]$ErrorRecord.Exception.Message -match '\((401|403)\)')
+}
+
 function Get-PantheonReadings([Security.SecureString]$Token) {
     $request = @{ jsonrpc='2.0'; id=1; method='tools/call'; params=@{
         name='olympus_ai_usage'; arguments=@{crossDomain=$true}
@@ -301,9 +308,7 @@ function Get-PantheonScoreState($Folder, [bool]$Refresh, [long]$Now) {
             $reply = [pscustomobject]@{ day=$today; seats=$live.seats }
             Write-PantheonCache $file $reply
         } catch {
-            $code = 0
-            try { $code = [int]$_.Exception.Response.StatusCode } catch { $code = 0 }
-            if ($code -in 401,403 -or [string]$_.Exception.Message -match '\((401|403)\)') {
+            if (Test-PantheonRefused $_) {
                 $result.status = 'unauthorized'
                 $result.message = 'Company Dashboard refused the score token. Add a current one.'
                 return $result
@@ -342,11 +347,15 @@ function Get-PantheonSnapshot([bool]$Refresh) {
     $previous = Read-PantheonCache $file
     try { $readings = @(Get-PantheonReadings $token) }
     catch {
-        $state.status = 'error'; $state.message = 'Olympus readings unavailable. Check the connection and confirm the token has olympus.read permission.'
+        if (Test-PantheonRefused $_) {
+            $state.status = 'unauthorized'; $state.message = 'Olympus refused the token. Add a current read-only token with olympus.read access.'
+        } else {
+            $state.status = 'error'; $state.message = 'Olympus readings unavailable. Check the connection, then refresh.'
+        }
         $readings = @()
     }
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $state.seats = @(Get-PantheonRows $seats $readings $previous.seats $now ($state.status -eq 'error'))
+    $state.seats = @(Get-PantheonRows $seats $readings $previous.seats $now ($state.status -ne 'ok'))
     if ($state.status -eq 'ok') { Write-PantheonCache $file @{ seats=$state.seats } }
     try { $scores = Get-PantheonScoreState $folder $Refresh $now }
     catch { $scores = @{ status='unavailable'; message='Scores for today are unavailable right now.'; byId=@{} } }

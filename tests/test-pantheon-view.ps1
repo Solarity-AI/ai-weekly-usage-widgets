@@ -108,4 +108,11 @@ foreach ($width in 360, 1536, 2560) {
         }
     }
 }
+# QA-01: a refused Olympus token offers to add a current one in the card, as a refused score token does.
+$refusedData = New-PantheonRenderData 'sample' $clock
+$refusedData.status = 'unauthorized'; $refusedData.message = 'Olympus refused the token.'
+Update-PantheonView $refusedData $theme @{} $clock
+$tokenActions = @($script:UI.PantheonHeader.Children | Where-Object { $_ -is [Windows.Controls.WrapPanel] } |
+    ForEach-Object { $_.Children } | Where-Object { $_ -is [Windows.Controls.Button] -and $_.Content.Text -eq 'Add Olympus token' })
+Check 'TC-434 a refused Olympus token shows an Add Olympus token action in the card' ($tokenActions.Count -eq 1) $tokenActions.Count
 . (Join-Path $PSScriptRoot 'test-pantheon-pill.ps1')
