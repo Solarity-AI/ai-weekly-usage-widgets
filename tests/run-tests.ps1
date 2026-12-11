@@ -48,6 +48,13 @@ $uploads = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root '.github\w
     ForEach-Object { [regex]::Matches($_.Value, 'dist\\([\w.-]+)') } | ForEach-Object { $_.Groups[1].Value })
 $notBuilt = @($uploads | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root "dist\$_")) })
 if ($uploads.Count -eq 0 -or $notBuilt.Count -gt 0) { Write-Host "FAIL release.yml uploads files tools\package.ps1 does not build: $($notBuilt -join ', ')"; $fail++ } else { Write-Host "Release uploads OK ($($uploads.Count) files, all built)" }
+# A version bump merge and its tag push start 2 Release runs: they must share 1 concurrency group (no ref in it) and
+# the publish step must accept a release the other run created, or the slower run fails (v1.18.0, #514).
+$releaseYml = [IO.File]::ReadAllText((Join-Path $root '.github\workflows\release.yml'))
+$group = [regex]::Match($releaseYml, '(?m)^concurrency:\s*\r?\n\s+group:\s*(.+?)\s*$').Groups[1].Value
+if (-not $group -or $group -match 'github\.(ref|ref_name|sha|run_id)') { Write-Host "FAIL release.yml concurrency group '$group' is per ref: a main run and its tag run race (#514)"; $fail++ }
+elseif ($releaseYml -notmatch '(?s)gh release create .*?gh release view \$tag') { Write-Host 'FAIL release.yml publish step fails when the other run already published the tag (#514)'; $fail++ }
+else { Write-Host "Release runs OK (1 shared group '$group', existing release accepted)" }
 # The README inside the zip has no docs\ or macos\ folder beside it: every link must be absolute (QA-09).
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $z = [IO.Compression.ZipFile]::OpenRead((Join-Path $root 'dist\ai-usage-taskbar-widgets.zip'))
