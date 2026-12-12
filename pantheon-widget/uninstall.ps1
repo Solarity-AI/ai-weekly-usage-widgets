@@ -5,7 +5,7 @@
     Removes the Pantheon Usage Widget from this PC (Windows PowerShell 5.1, no admin).
 
 .DESCRIPTION
-    Removes the "Pantheon Usage Widget watchdog" scheduled task and the daily "Pantheon usage widget release update"
+    Removes the "Pantheon Usage Widget watchdog" scheduled task and the hourly "Pantheon usage widget release update"
     task (with its folder in %LOCALAPPDATA%\Solarity\widget-updates), stops only the Pantheon widget, removes its
     "Pantheon Usage Widget.lnk" Startup shortcut and Start menu entry, and deletes %LOCALAPPDATA%\PantheonWidget
     (scripts, settings, history, cache, logs and the saved Olympus and score tokens). -KeepData keeps settings,
@@ -98,7 +98,7 @@ try {
 } catch { Say "  NOTE Could not remove the task $WatchdogTask : $($_.Exception.Message)" }
 
 function Unregister-ReleaseUpdate {
-    # Removes the daily release check (task "<Widget> release update" and its folder). The install folder may have no
+    # Removes the hourly release check (task "<Widget> release update" and its folder). The install folder may have no
     # updater: use the copy the installer left in %LOCALAPPDATA%\Solarity\widget-updates\<widget>\, else delete the
     # task by name. A failure is a note, never a failed uninstall.
     param([string]$Widget)
@@ -114,8 +114,8 @@ function Unregister-ReleaseUpdate {
         } elseif ($env:SOLARITY_WIDGET_UPDATE_NO_TASK -ne '1') {
             $null = & schtasks.exe /Delete /TN "$Widget release update" /F 2>&1   # fails harmlessly when there is no task
         }
-        Say '  OK   Removed the daily release check'
-    } catch { Say "  NOTE Could not remove the daily release check ($Widget release update): $($_.Exception.Message)" }
+        Say '  OK   Removed the hourly release check'
+    } catch { Say "  NOTE Could not remove the hourly release check ($Widget release update): $($_.Exception.Message)" }
 }
 Unregister-ReleaseUpdate 'Pantheon usage widget'
 

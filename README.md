@@ -57,7 +57,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\pantheon-widget\install.ps
 
 The installer copies the widget to `%LOCALAPPDATA%\PantheonWidget`. It adds a Startup shortcut, a Start menu entry and a per-user watchdog task (every 5 minutes it restarts the widget if it stopped or hung, but never after *Exit* or with *Start with Windows* off), then starts the widget. Running it again updates the widget in place and keeps your settings. An update keeps the installed version until the new one has started: if the update fails part-way, or the new widget does not stay running, the previous version is put back and restarted. `-ExecutionPolicy Bypass` applies to that one command only; it changes no system setting.
 
-**Updates:** the installer adds a daily 00:00 check, the per-user task "Pantheon usage widget release update". It installs a new release when there is one, after checking it against `SHA256SUMS.txt`, and keeps your settings. If the PC is off at 00:00, it runs at the next sign-in or wake. Its log is `%LOCALAPPDATA%\Solarity\widget-updates\pantheon-usage-widget\update.log`. Turn it off with the command below (running the installer again turns it back on):
+**Updates:** the installer adds an hourly check, the per-user task "Pantheon usage widget release update", which starts 1 hour after the install. It installs a new release when there is one, after checking it against `SHA256SUMS.txt`, and keeps your settings. If the PC is off or asleep when a check is due, it runs at the next sign-in or wake. Its log is `%LOCALAPPDATA%\Solarity\widget-updates\pantheon-usage-widget\update.log`. Turn it off with the command below (running the installer again turns it back on):
 
 ```powershell
 schtasks /Delete /TN "Pantheon usage widget release update" /F
@@ -71,7 +71,7 @@ Right-click the pill → **Uninstall…**, or run:
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\PantheonWidget\uninstall.ps1"
 ```
 
-This stops the widget and removes its watchdog task, daily release check, folder, Startup shortcut and Start menu entry. Add `-KeepData` to keep settings and history.
+This stops the widget and removes its watchdog task, hourly release check, folder, Startup shortcut and Start menu entry. Add `-KeepData` to keep settings and history.
 
 **Had the older single-account widgets?** Earlier releases also shipped separate Claude, Codex and Antigravity widgets. Pantheon replaces them. If one is still installed, remove it with its own uninstaller, for example:
 

@@ -71,7 +71,7 @@ There is no single-test command; the smallest check per change (run each script 
 - `shared/WidgetStrip.cs` is embedded in `pantheon-widget.ps1` between `# >>> WidgetStrip.cs` and
   `# <<< WidgetStrip.cs` by `tools/sync.ps1`: edit the `.cs` file, never that block. It is the same file as in
   the other Solarity taskbar widgets; change all copies together.
-- `shared/widget-release-update.ps1` is the daily release updater, the same file in every Solarity widget repo:
+- `shared/widget-release-update.ps1` is the hourly release updater, the same file in every Solarity widget repo:
   `tools/sync.ps1` copies it byte for byte into `pantheon-widget/`, `install.ps1` runs its `-Register` after a good
   install and `uninstall.ps1` its `-Unregister`. Its test is `tests/widget-release-update-test.ps1` (run by
   `tests/run-tests.ps1`). Both stay pure ASCII without a BOM; change them in every repo together.

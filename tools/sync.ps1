@@ -7,7 +7,7 @@
     pantheon-widget\pantheon-widget.ps1 embeds the shared top strip (shared\WidgetStrip.cs, the same file in every
     Solarity widget repo) between its "# >>> WidgetStrip.cs" and "# <<< WidgetStrip.cs" markers: this regenerates
     that block. The release updater shared\widget-release-update.ps1 is copied byte for byte into pantheon-widget\,
-    so the installer can turn on the daily release check.
+    so the installer can turn on the hourly release check.
     Every .ps1 file must be UTF-8 with BOM: Windows PowerShell 5.1 misreads non-ASCII text without it. The updater
     and its test are kept byte for byte as in the other repos, without a BOM: they must stay pure ASCII.
     -Check changes nothing and fails if any generated part is out of date (CI runs it).

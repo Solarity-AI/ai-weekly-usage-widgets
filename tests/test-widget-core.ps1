@@ -97,7 +97,7 @@ $rbFirst = Join-Path $Root 'rollback-first'; [void](New-Item -ItemType Directory
 Check 'rollback: a first install keeps nothing, so there is nothing to roll back to' (@(Backup-PreviousInstall $rbFirst $rbFiles).Count -eq 0) ''
 $iSrc = [IO.File]::ReadAllText((Join-Path $Dir 'install.ps1'))
 Check 'rollback (source check): kept before the copy, undone by every failure after it, dropped once the new widget runs' ($iSrc -match '(?s)Backup-PreviousInstall \$InstallDir \$Package.*foreach \(\$f in \$Package\) \{\s+\$src = Join-Path \$SourceDir \$f\s+\$dst' -and $iSrc -match "(?s)function Stop-Install \{.*?Undo-Install.*?Exit-Install 1" -and $iSrc -match 'trap \{ Stop-Install' -and $iSrc -match "(?s)did not stay running.*Remove-PreviousInstall \`$InstallDir \`$Package" -and $iSrc.Contains("'Your previous version was put back and restarted.'")) ''
-# Release updates: install.ps1 turns on the daily release check only after a good install; uninstall.ps1 turns it off.
+# Release updates: install.ps1 turns on the hourly release check only after a good install; uninstall.ps1 turns it off.
 # The functions run with a scratch updater folder and no Task Scheduler change (the installer itself is never run).
 $ruHome = Join-Path $Root 'release-updates'
 $ruSave = @($env:SOLARITY_WIDGET_UPDATE_HOME, $env:SOLARITY_WIDGET_UPDATE_NO_TASK)
@@ -116,21 +116,21 @@ try {
     $ruCfgPath = Join-Path $ruHome 'pantheon-usage-widget\config.json'
     $ruCfg = $(if (Test-Path -LiteralPath $ruCfgPath) { Get-Content -LiteralPath $ruCfgPath -Raw | ConvertFrom-Json })
     $ruVer = [regex]::Match([IO.File]::ReadAllText($Widget), "(?m)^\`$script:Version\s*=\s*'([0-9.]+)'").Groups[1].Value
-    Check 'release updates: a good install registers the daily check with this widget''s release values and version' ($null -ne $ruCfg -and $ruCfg.widget -eq 'Pantheon usage widget' -and $ruCfg.repo -eq 'Solarity-AI/pantheon-ai-weekly-usage-widgets' -and $ruCfg.asset -eq 'ai-usage-taskbar-widgets.zip' -and $ruCfg.installer -eq 'pantheon-widget\install.ps1' -and $ruCfg.version -eq $ruVer -and (Test-Path -LiteralPath (Join-Path $ruHome 'pantheon-usage-widget\widget-release-update.ps1')) -and ($ruLines -join ' ') -match '^OK Daily release check at 00:00 is on') "$($ruLines -join ' | ') version=$($ruCfg.version) want=$ruVer"
+    Check 'release updates: a good install registers the hourly check with this widget''s release values and version' ($null -ne $ruCfg -and $ruCfg.widget -eq 'Pantheon usage widget' -and $ruCfg.repo -eq 'Solarity-AI/pantheon-ai-weekly-usage-widgets' -and $ruCfg.asset -eq 'ai-usage-taskbar-widgets.zip' -and $ruCfg.installer -eq 'pantheon-widget\install.ps1' -and $ruCfg.version -eq $ruVer -and (Test-Path -LiteralPath (Join-Path $ruHome 'pantheon-usage-widget\widget-release-update.ps1')) -and ($ruLines -join ' ') -match '^OK Hourly release check is on') "$($ruLines -join ' | ') version=$($ruCfg.version) want=$ruVer"
     $ruBad = Join-Path $Root 'release-bad'; [void](New-Item -ItemType Directory -Path $ruBad -Force)
     [IO.File]::WriteAllText((Join-Path $ruBad 'widget-release-update.ps1'), "[Console]::Error.WriteLine('task refused'); exit 1")
     $SourceDir = $ruBad; $ruLines.Clear(); $ruThrew = ''
     try { Register-ReleaseUpdate } catch { $ruThrew = $_.Exception.Message }
-    Check 'release updates: a failed -Register (stderr, exit 1) is a note, never a failed install' (-not $ruThrew -and ($ruLines -join ' ') -match '^NOTE Daily release check not turned on \(exit 1\): task refused') "$ruThrew $($ruLines -join ' | ')"
+    Check 'release updates: a failed -Register (stderr, exit 1) is a note, never a failed install' (-not $ruThrew -and ($ruLines -join ' ') -match '^NOTE Hourly release check not turned on \(exit 1\): task refused') "$ruThrew $($ruLines -join ' | ')"
     $SourceDir = Join-Path $Root 'release-none'; [void](New-Item -ItemType Directory -Path $SourceDir -Force); $ruLines.Clear()
     Register-ReleaseUpdate
     Check 'release updates: no updater next to install.ps1 is a note' (($ruLines -join ' ') -match '^NOTE .*widget-release-update\.ps1 is missing') ($ruLines -join ' | ')
     $ruLines.Clear()
     Unregister-ReleaseUpdate 'Pantheon usage widget'
-    Check 'release updates: uninstall removes the daily check and its folder' (-not (Test-Path -LiteralPath (Join-Path $ruHome 'pantheon-usage-widget')) -and ($ruLines -join ' ') -match 'OK   Removed the daily release check') ($ruLines -join ' | ')
+    Check 'release updates: uninstall removes the hourly check and its folder' (-not (Test-Path -LiteralPath (Join-Path $ruHome 'pantheon-usage-widget')) -and ($ruLines -join ' ') -match 'OK   Removed the hourly release check') ($ruLines -join ' | ')
     $ruLines.Clear()
     Unregister-ReleaseUpdate 'Pantheon usage widget'   # no updater copy left: the task goes by name (skipped under NO_TASK)
-    Check 'release updates: uninstall with no updater copy left still succeeds' (($ruLines -join ' ') -match 'OK   Removed the daily release check') ($ruLines -join ' | ')
+    Check 'release updates: uninstall with no updater copy left still succeeds' (($ruLines -join ' ') -match 'OK   Removed the hourly release check') ($ruLines -join ' | ')
 } finally {
     $env:SOLARITY_WIDGET_UPDATE_HOME = $ruSave[0]; $env:SOLARITY_WIDGET_UPDATE_NO_TASK = $ruSave[1]
     Remove-Item function:Write-Ok, function:Write-Note, function:Say -ErrorAction SilentlyContinue
