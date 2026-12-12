@@ -1,6 +1,7 @@
 # widget-release-update-test.ps1: checks the Solarity widget release updater (widget-release-update.ps1) with a fake
-# GitHub release on disk: register, up to date, install a newer release, refuse a bad checksum, never downgrade,
-# find the version of a widget folder, unregister. No network, no Task Scheduler change. Exit 0 = all passed.
+# GitHub release on disk: register, the hourly task it builds, up to date, install a newer release, refuse a bad
+# checksum, never downgrade, find the version of a widget folder, unregister. No network, no Task Scheduler change.
+# Exit 0 = all passed.
 param([string]$Script = (Join-Path $PSScriptRoot 'widget-release-update.ps1'))
 $ErrorActionPreference = 'Stop'
 $script:fail = 0
@@ -61,6 +62,19 @@ try {
     $r = Invoke-Updater (@('-Register') + $reg + @('-SourceDir', $first))
     Check ($r.Code -eq 0 -and (Get-Cfg).version -eq '1.2.0') 'register reads the newest numbered CHANGELOG version'
     Check (Test-Path -LiteralPath (Join-Path $state 'widget-release-update.ps1')) 'register copies the updater next to its settings'
+
+    # The task -Register would add, built for real but written to a file instead of Task Scheduler.
+    $taskFile = Join-Path $root 'task.json'
+    $env:SOLARITY_WIDGET_UPDATE_TASK_FILE = $taskFile
+    try { $before = Get-Date; $r = Invoke-Updater (@('-Register') + $reg + @('-SourceDir', $first)) }
+    finally { Remove-Item env:SOLARITY_WIDGET_UPDATE_TASK_FILE -ErrorAction SilentlyContinue }
+    $plan = $null; if (Test-Path -LiteralPath $taskFile) { $plan = Get-Content -LiteralPath $taskFile -Raw | ConvertFrom-Json }
+    Check ($r.Code -eq 0 -and $plan -and $plan.interval -eq 'PT1H' -and -not $plan.duration) 'the release check task repeats every hour with no end'
+    $startAt = if ($plan) { [datetime]::Parse($plan.start) } else { [datetime]::MinValue }
+    Check ($startAt -ge $before.AddMinutes(59) -and $startAt -le $before.AddMinutes(62)) 'the first hourly check is 1 hour after the install'
+    Check ($plan -and $plan.startWhenAvailable -and $plan.multipleInstances -eq 'IgnoreNew' -and $plan.timeLimit -eq 'PT30M') 'a missed check runs when the PC is back, never 2 at once, at most 30 min'
+    Check ($plan -and "$($plan.execute) $($plan.arguments)" -match [regex]::Escape((Join-Path $state 'widget-release-update.ps1')) -and $plan.arguments -match "-Run -Widget `"$([regex]::Escape($wname))`"") 'the task runs the copied updater with -Run for this widget'
+    Check ($r.Out -match 'hourly release check is on') 'register says the hourly release check is on'
 
     $null = New-Release 'v1.2.0'
     $r = Invoke-Updater @('-Run', '-Widget', $wname)

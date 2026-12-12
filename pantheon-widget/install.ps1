@@ -15,7 +15,7 @@
     kept. Files that are already identical are not rewritten.
 
     Release updates: after a good install, widget-release-update.ps1 (next to this script) adds the per-user task
-    "Pantheon usage widget release update", which every day at 00:00 installs a newer GitHub release. If it cannot
+    "Pantheon usage widget release update", which every hour installs a newer GitHub release. If it cannot
     be added, the install still succeeds with a note. uninstall.ps1 removes it.
 
     Rollback: the installed files are kept as <name>.old until the new widget has started. If an update fails
@@ -239,20 +239,20 @@ namespace PantheonInstall { public static class Win {
 }
 
 function Register-ReleaseUpdate {
-    # The daily 00:00 check that installs a newer GitHub release (widget-release-update.ps1, the same file in every
+    # The hourly check that installs a newer GitHub release (widget-release-update.ps1, the same file in every
     # Solarity widget repo). Called only after a good install; a failure is a note, never a failed install.
     $updater = Join-Path $SourceDir 'widget-release-update.ps1'
-    if (-not (Test-Path -LiteralPath $updater -PathType Leaf)) { Write-Note 'Daily release check not turned on: widget-release-update.ps1 is missing next to install.ps1.'; return }
+    if (-not (Test-Path -LiteralPath $updater -PathType Leaf)) { Write-Note 'Hourly release check not turned on: widget-release-update.ps1 is missing next to install.ps1.'; return }
     $ErrorActionPreference = 'Continue'   # the updater's messages on stderr must not stop the installer
     try {
         $out = @(& $PsExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $updater -Register -Widget 'Pantheon usage widget' `
             -Repo 'Solarity-AI/pantheon-ai-weekly-usage-widgets' -Asset 'ai-usage-taskbar-widgets.zip' -Installer 'pantheon-widget\install.ps1' -SourceDir $SourceDir 2>&1)
         $code = $LASTEXITCODE
     } catch { $out = @($_.Exception.Message); $code = 1 }
-    if ($code -eq 0) { Write-Ok 'Daily release check at 00:00 is on (task "Pantheon usage widget release update")'; return }
+    if ($code -eq 0) { Write-Ok 'Hourly release check is on (task "Pantheon usage widget release update")'; return }
     # The updater ends with the failing source line and cause. Earlier retry messages may describe a different lock.
     $why = $out | ForEach-Object { "$_".Trim() } | Where-Object { $_ } | Select-Object -Last 1
-    Write-Note ('Daily release check not turned on (exit {0}): {1}' -f $code, $why)
+    Write-Note ('Hourly release check not turned on (exit {0}): {1}' -f $code, $why)
 }
 
 if (-not $TaskLog -and (Test-AppDataRedirected)) {
@@ -432,7 +432,7 @@ else {
     else { Write-Note "Collector returned an unexpected reply (exit $code)." }
 }
 
-# The install worked: turn on the daily release check (outside an app sandbox: this run is the real one).
+# The install worked: turn on the hourly release check (outside an app sandbox: this run is the real one).
 Register-ReleaseUpdate
 
 Write-Host ''
